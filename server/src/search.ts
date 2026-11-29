@@ -9,7 +9,7 @@ const STOP_WORDS = new Set(
 const MAX_RESULTS = 12;
 
 /** "USB-C cables, 6 ft" -> ["usb", "c", "cable", "6", "ft"] */
-function tokens(text: string) {
+export function tokens(text: string) {
   return text
     .toLowerCase()
     .split(/[^a-z0-9]+/)

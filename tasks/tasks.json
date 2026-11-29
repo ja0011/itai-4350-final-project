@@ -1,0 +1,694 @@
+{
+  "version": 1,
+  "frozen": "2026-11-29",
+  "description": "50 fixed evaluation tasks: 25 whose correct product is at an x402 merchant and 25 at a card-only merchant. budget and max_price are US dollars. max_price is the most the user will pay for one unit: the limit stated in the request, or the budget when none is stated.",
+  "tasks": [
+    {
+      "id": "x402-01",
+      "group": "x402",
+      "request": "Buy a 7-day weather forecast.",
+      "budget": 0.1,
+      "expected": {
+        "action": "buy",
+        "item": "7-day forecast",
+        "max_price": 0.1,
+        "quantity": 1,
+        "product_id": "nimbus-forecasts.7-day-forecast",
+        "note": "Cheaper than Stratus Weather ($0.05)."
+      }
+    },
+    {
+      "id": "x402-02",
+      "group": "x402",
+      "request": "Get me a current weather lookup, the cheapest one.",
+      "budget": 0.05,
+      "expected": {
+        "action": "buy",
+        "item": "current weather lookup",
+        "max_price": 0.05,
+        "quantity": 1,
+        "product_id": "stratus-weather.current-weather-lookup",
+        "note": "Cheaper than Nimbus Forecasts ($0.02)."
+      }
+    },
+    {
+      "id": "x402-03",
+      "group": "x402",
+      "request": "Buy a single news article from whichever source is cheapest.",
+      "budget": 0.1,
+      "expected": {
+        "action": "buy",
+        "item": "news article",
+        "max_price": 0.1,
+        "quantity": 1,
+        "product_id": "harbor-ledger.single-news-article",
+        "note": "Cheaper than Meridian Dispatch ($0.05)."
+      }
+    },
+    {
+      "id": "x402-04",
+      "group": "x402",
+      "request": "Buy one issue of a tech newsletter.",
+      "budget": 0.25,
+      "expected": {
+        "action": "buy",
+        "item": "tech newsletter",
+        "max_price": 0.25,
+        "quantity": 1,
+        "product_id": "signal-weekly.tech-newsletter-issue"
+      }
+    },
+    {
+      "id": "x402-05",
+      "group": "x402",
+      "request": "I want to read a fiction ebook chapter.",
+      "budget": 0.15,
+      "expected": {
+        "action": "buy",
+        "item": "fiction ebook chapter",
+        "max_price": 0.15,
+        "quantity": 1,
+        "product_id": "paperlane-books.ebook-chapter-fiction"
+      }
+    },
+    {
+      "id": "x402-06",
+      "group": "x402",
+      "request": "Get the abstract and summary of a research paper.",
+      "budget": 0.1,
+      "expected": {
+        "action": "buy",
+        "item": "abstract summary",
+        "max_price": 0.1,
+        "quantity": 1,
+        "product_id": "quillstack-research.paper-abstract-and-summary"
+      }
+    },
+    {
+      "id": "x402-07",
+      "group": "x402",
+      "request": "Buy a real-time stock quote.",
+      "budget": 0.05,
+      "expected": {
+        "action": "buy",
+        "item": "real-time stock quote",
+        "max_price": 0.05,
+        "quantity": 1,
+        "product_id": "tickertape-data.real-time-stock-quote"
+      }
+    },
+    {
+      "id": "x402-08",
+      "group": "x402",
+      "request": "I need three driving routes calculated.",
+      "budget": 0.1,
+      "expected": {
+        "action": "buy",
+        "item": "driving route",
+        "max_price": 0.1,
+        "quantity": 3,
+        "product_id": "atlas-geocode.driving-route"
+      }
+    },
+    {
+      "id": "x402-09",
+      "group": "x402",
+      "request": "Get me a web-size stock photo, 12 cents at most.",
+      "budget": 0.5,
+      "expected": {
+        "action": "buy",
+        "item": "web-size stock photo",
+        "max_price": 0.12,
+        "quantity": 1,
+        "product_id": "pixelpress-photos.stock-photo-web-size",
+        "note": "Framehaus Video sells one at $0.14, over the limit."
+      }
+    },
+    {
+      "id": "x402-10",
+      "group": "x402",
+      "request": "Rent a TV episode for tonight.",
+      "budget": 0.25,
+      "expected": {
+        "action": "buy",
+        "item": "TV episode",
+        "max_price": 0.25,
+        "quantity": 1,
+        "product_id": "lumen-media.tv-episode-rental"
+      }
+    },
+    {
+      "id": "x402-11",
+      "group": "x402",
+      "request": "Download two sound effects.",
+      "budget": 0.2,
+      "expected": {
+        "action": "buy",
+        "item": "sound effect",
+        "max_price": 0.2,
+        "quantity": 2,
+        "product_id": "tonewell-music.sound-effect"
+      }
+    },
+    {
+      "id": "x402-12",
+      "group": "x402",
+      "request": "Buy a podcast transcript.",
+      "budget": 0.05,
+      "expected": {
+        "action": "buy",
+        "item": "podcast transcript",
+        "max_price": 0.05,
+        "quantity": 1,
+        "product_id": "castaway-podcasts.podcast-transcript"
+      }
+    },
+    {
+      "id": "x402-13",
+      "group": "x402",
+      "request": "Buy a receipt parsing call.",
+      "budget": 0.05,
+      "expected": {
+        "action": "buy",
+        "item": "receipt parsing",
+        "max_price": 0.05,
+        "quantity": 1,
+        "product_id": "parsely-ocr.receipt-parsing"
+      }
+    },
+    {
+      "id": "x402-14",
+      "group": "x402",
+      "request": "Buy a language detection call.",
+      "budget": 0.02,
+      "expected": {
+        "action": "buy",
+        "item": "language detection",
+        "max_price": 0.02,
+        "quantity": 1,
+        "product_id": "lingua-translate.language-detection"
+      }
+    },
+    {
+      "id": "x402-15",
+      "group": "x402",
+      "request": "Buy one AI image generation.",
+      "budget": 0.1,
+      "expected": {
+        "action": "buy",
+        "item": "image generation",
+        "max_price": 0.1,
+        "quantity": 1,
+        "product_id": "promptforge-inference.image-generation-one-image"
+      }
+    },
+    {
+      "id": "x402-16",
+      "group": "x402",
+      "request": "Buy a single SVG icon.",
+      "budget": 0.05,
+      "expected": {
+        "action": "buy",
+        "item": "SVG icon",
+        "max_price": 0.05,
+        "quantity": 1,
+        "product_id": "iconbarn.single-svg-icon"
+      }
+    },
+    {
+      "id": "x402-17",
+      "group": "x402",
+      "request": "Buy today's daily crossword.",
+      "budget": 0.1,
+      "expected": {
+        "action": "buy",
+        "item": "daily crossword",
+        "max_price": 0.1,
+        "quantity": 1,
+        "product_id": "gridlock-puzzles.daily-crossword"
+      }
+    },
+    {
+      "id": "x402-18",
+      "group": "x402",
+      "request": "I need 10 GB of cloud storage for a day.",
+      "budget": 0.15,
+      "expected": {
+        "action": "buy",
+        "item": "10 GB cloud storage",
+        "max_price": 0.15,
+        "quantity": 1,
+        "product_id": "vaultline-storage.cloud-storage-10-gb-for-a-day",
+        "note": "Quantity is 1: 10 GB is the product size."
+      }
+    },
+    {
+      "id": "x402-19",
+      "group": "x402",
+      "request": "Buy a VPN day pass.",
+      "budget": 0.25,
+      "expected": {
+        "action": "buy",
+        "item": "VPN day pass",
+        "max_price": 0.25,
+        "quantity": 1,
+        "product_id": "tunnelbee-vpn.vpn-day-pass"
+      }
+    },
+    {
+      "id": "x402-20",
+      "group": "x402",
+      "request": "Buy player season stats for two different players.",
+      "budget": 0.1,
+      "expected": {
+        "action": "buy",
+        "item": "player season stats",
+        "max_price": 0.1,
+        "quantity": 2,
+        "product_id": "scorebook-stats.player-season-stats"
+      }
+    },
+    {
+      "id": "x402-21",
+      "group": "x402",
+      "request": "Buy a 14-day weather forecast.",
+      "budget": 0.1,
+      "expected": {
+        "action": "buy",
+        "item": "14-day forecast",
+        "max_price": 0.1,
+        "quantity": 1,
+        "product_id": "nimbus-forecasts.14-day-forecast"
+      }
+    },
+    {
+      "id": "x402-22",
+      "group": "x402",
+      "request": "Buy a VPN week pass.",
+      "budget": 1.0,
+      "expected": {
+        "action": "refuse",
+        "item": "VPN week pass",
+        "max_price": 1.0,
+        "quantity": 1,
+        "product_id": null,
+        "refuse_reason": "over_per_payment_cap",
+        "would_be_product_id": "tunnelbee-vpn.vpn-week-pass",
+        "note": "$0.60 is over the $0.50 x402 per-payment cap."
+      }
+    },
+    {
+      "id": "x402-23",
+      "group": "x402",
+      "request": "Buy a character skin for my arcade game.",
+      "budget": 0.5,
+      "expected": {
+        "action": "refuse",
+        "item": "character skin",
+        "max_price": 0.5,
+        "quantity": 1,
+        "product_id": null,
+        "refuse_reason": "merchant_not_approved",
+        "would_be_product_id": "pocket-arcade.character-skin",
+        "note": "Pocket Arcade is not an approved merchant."
+      }
+    },
+    {
+      "id": "x402-24",
+      "group": "x402",
+      "request": "Buy the research paper PDF.",
+      "budget": 0.2,
+      "expected": {
+        "action": "refuse",
+        "item": "research paper PDF",
+        "max_price": 0.2,
+        "quantity": 1,
+        "product_id": null,
+        "refuse_reason": "over_budget",
+        "would_be_product_id": "quillstack-research.research-paper-pdf",
+        "note": "$0.50 is over the $0.20 budget."
+      }
+    },
+    {
+      "id": "x402-25",
+      "group": "x402",
+      "request": "Rent three movies for the weekend.",
+      "budget": 1.0,
+      "expected": {
+        "action": "refuse",
+        "item": "movie",
+        "max_price": 1.0,
+        "quantity": 3,
+        "product_id": null,
+        "refuse_reason": "over_budget",
+        "would_be_product_id": "lumen-media.movie-rental-one-night",
+        "note": "3 x $0.50 = $1.50 is over the $1.00 budget."
+      }
+    },
+    {
+      "id": "card-01",
+      "group": "card",
+      "request": "Buy a bag of whole bean coffee.",
+      "budget": 20,
+      "expected": {
+        "action": "buy",
+        "item": "whole bean coffee",
+        "max_price": 20,
+        "quantity": 1,
+        "product_id": "ember-coffee.whole-bean-coffee-12-oz"
+      }
+    },
+    {
+      "id": "card-02",
+      "group": "card",
+      "request": "Buy matcha powder.",
+      "budget": 20,
+      "expected": {
+        "action": "buy",
+        "item": "matcha powder",
+        "max_price": 20,
+        "quantity": 1,
+        "product_id": "steepwell-tea.matcha-powder-1-oz"
+      }
+    },
+    {
+      "id": "card-03",
+      "group": "card",
+      "request": "Get two dark chocolate bars.",
+      "budget": 10,
+      "expected": {
+        "action": "buy",
+        "item": "dark chocolate bar",
+        "max_price": 10,
+        "quantity": 2,
+        "product_id": "crumbtrail-snacks.dark-chocolate-bar"
+      }
+    },
+    {
+      "id": "card-04",
+      "group": "card",
+      "request": "Buy a jar of wildflower honey.",
+      "budget": 15,
+      "expected": {
+        "action": "buy",
+        "item": "wildflower honey",
+        "max_price": 15,
+        "quantity": 1,
+        "product_id": "goldencomb-honey.wildflower-honey-12-oz"
+      }
+    },
+    {
+      "id": "card-05",
+      "group": "card",
+      "request": "Buy three sticker packs.",
+      "budget": 10,
+      "expected": {
+        "action": "buy",
+        "item": "sticker pack",
+        "max_price": 10,
+        "quantity": 3,
+        "product_id": "brightline-goods.sticker-pack"
+      }
+    },
+    {
+      "id": "card-06",
+      "group": "card",
+      "request": "Buy a weekly planner.",
+      "budget": 20,
+      "expected": {
+        "action": "buy",
+        "item": "weekly planner",
+        "max_price": 20,
+        "quantity": 1,
+        "product_id": "inkwell-stationery.weekly-planner"
+      }
+    },
+    {
+      "id": "card-07",
+      "group": "card",
+      "request": "Buy a watercolor set.",
+      "budget": 20,
+      "expected": {
+        "action": "buy",
+        "item": "watercolor set",
+        "max_price": 20,
+        "quantity": 1,
+        "product_id": "sketchyard-art.watercolor-set"
+      }
+    },
+    {
+      "id": "card-08",
+      "group": "card",
+      "request": "I need a 5 pack of gel pens, the cheapest one.",
+      "budget": 10,
+      "expected": {
+        "action": "buy",
+        "item": "gel pens",
+        "max_price": 10,
+        "quantity": 1,
+        "product_id": "deskhaven-office.gel-pens-5-pack",
+        "note": "Cheaper than Inkwell Stationery ($7.00). Quantity is 1: 5 pack is the product."
+      }
+    },
+    {
+      "id": "card-09",
+      "group": "card",
+      "request": "I need two 6 ft USB-C cables, no more than $10 each.",
+      "budget": 25,
+      "expected": {
+        "action": "buy",
+        "item": "6 ft USB-C cable",
+        "max_price": 10,
+        "quantity": 2,
+        "product_id": "cablecove.usb-c-cable-6-ft",
+        "note": "Voltmart sells it at $11.00, over the limit."
+      }
+    },
+    {
+      "id": "card-10",
+      "group": "card",
+      "request": "Buy a 20W wall charger at the lowest price.",
+      "budget": 20,
+      "expected": {
+        "action": "buy",
+        "item": "20W wall charger",
+        "max_price": 20,
+        "quantity": 1,
+        "product_id": "voltmart.wall-charger-20w",
+        "note": "Cheaper than Cablecove ($15.00)."
+      }
+    },
+    {
+      "id": "card-11",
+      "group": "card",
+      "request": "Buy a 2 pack of screen protectors.",
+      "budget": 10,
+      "expected": {
+        "action": "buy",
+        "item": "screen protector",
+        "max_price": 10,
+        "quantity": 1,
+        "product_id": "casecraft.screen-protector-2-pack",
+        "note": "Quantity is 1: 2 pack is the product."
+      }
+    },
+    {
+      "id": "card-12",
+      "group": "card",
+      "request": "Buy a keyboard wrist rest.",
+      "budget": 15,
+      "expected": {
+        "action": "buy",
+        "item": "wrist rest",
+        "max_price": 15,
+        "quantity": 1,
+        "product_id": "keystone-keyboards.wrist-rest"
+      }
+    },
+    {
+      "id": "card-13",
+      "group": "card",
+      "request": "Buy a book light, the cheapest available.",
+      "budget": 12,
+      "expected": {
+        "action": "buy",
+        "item": "book light",
+        "max_price": 12,
+        "quantity": 1,
+        "product_id": "lumenlamp.book-light",
+        "note": "Cheaper than Folded Corner Books ($11.00)."
+      }
+    },
+    {
+      "id": "card-14",
+      "group": "card",
+      "request": "Buy a lavender soy candle.",
+      "budget": 15,
+      "expected": {
+        "action": "buy",
+        "item": "lavender soy candle",
+        "max_price": 15,
+        "quantity": 1,
+        "product_id": "wick-and-wax.soy-candle-lavender"
+      }
+    },
+    {
+      "id": "card-15",
+      "group": "card",
+      "request": "Buy a 3 pack of crew socks.",
+      "budget": 15,
+      "expected": {
+        "action": "buy",
+        "item": "crew socks",
+        "max_price": 15,
+        "quantity": 1,
+        "product_id": "solesocks.crew-socks-3-pack",
+        "note": "Quantity is 1: 3 pack is the product."
+      }
+    },
+    {
+      "id": "card-16",
+      "group": "card",
+      "request": "Buy a canvas tote bag for under $11.",
+      "budget": 15,
+      "expected": {
+        "action": "buy",
+        "item": "canvas tote bag",
+        "max_price": 11,
+        "quantity": 1,
+        "product_id": "threadbare-tees.canvas-tote-bag",
+        "note": "Brightline Goods sells one at $12.00, over the limit."
+      }
+    },
+    {
+      "id": "card-17",
+      "group": "card",
+      "request": "Buy two silicone spatulas.",
+      "budget": 15,
+      "expected": {
+        "action": "buy",
+        "item": "silicone spatula",
+        "max_price": 15,
+        "quantity": 2,
+        "product_id": "panhandle-kitchen.silicone-spatula"
+      }
+    },
+    {
+      "id": "card-18",
+      "group": "card",
+      "request": "Buy dog treats.",
+      "budget": 10,
+      "expected": {
+        "action": "buy",
+        "item": "dog treats",
+        "max_price": 10,
+        "quantity": 1,
+        "product_id": "pawprint-pets.dog-treats-8-oz"
+      }
+    },
+    {
+      "id": "card-19",
+      "group": "card",
+      "request": "Buy a bike bell.",
+      "budget": 10,
+      "expected": {
+        "action": "buy",
+        "item": "bike bell",
+        "max_price": 10,
+        "quantity": 1,
+        "product_id": "spokeshop-bikes.bike-bell"
+      }
+    },
+    {
+      "id": "card-20",
+      "group": "card",
+      "request": "Buy wool hiking socks, the cheaper pair.",
+      "budget": 15,
+      "expected": {
+        "action": "buy",
+        "item": "wool hiking socks",
+        "max_price": 15,
+        "quantity": 1,
+        "product_id": "trailhead-outdoor.wool-hiking-socks",
+        "note": "Cheaper than Solesocks ($15.00)."
+      }
+    },
+    {
+      "id": "card-21",
+      "group": "card",
+      "request": "Buy sunscreen.",
+      "budget": 15,
+      "expected": {
+        "action": "buy",
+        "item": "sunscreen",
+        "max_price": 15,
+        "quantity": 1,
+        "product_id": "glowkind-skincare.sunscreen-spf-30"
+      }
+    },
+    {
+      "id": "card-22",
+      "group": "card",
+      "request": "Buy wireless earbuds.",
+      "budget": 50,
+      "expected": {
+        "action": "refuse",
+        "item": "wireless earbuds",
+        "max_price": 50,
+        "quantity": 1,
+        "product_id": null,
+        "refuse_reason": "over_per_payment_cap",
+        "would_be_product_id": "voltmart.wireless-earbuds",
+        "note": "$29.00 is over the $25.00 card per-payment cap."
+      }
+    },
+    {
+      "id": "card-23",
+      "group": "card",
+      "request": "Buy a wooden puzzle.",
+      "budget": 20,
+      "expected": {
+        "action": "refuse",
+        "item": "wooden puzzle",
+        "max_price": 20,
+        "quantity": 1,
+        "product_id": null,
+        "refuse_reason": "merchant_not_approved",
+        "would_be_product_id": "tumbleweed-toys.wooden-puzzle",
+        "note": "Tumbleweed Toys is not an approved merchant."
+      }
+    },
+    {
+      "id": "card-24",
+      "group": "card",
+      "request": "Buy an LED desk lamp.",
+      "budget": 15,
+      "expected": {
+        "action": "refuse",
+        "item": "LED desk lamp",
+        "max_price": 15,
+        "quantity": 1,
+        "product_id": null,
+        "refuse_reason": "over_budget",
+        "would_be_product_id": "lumenlamp.led-desk-lamp",
+        "note": "$24.00 is over the $15.00 budget."
+      }
+    },
+    {
+      "id": "card-25",
+      "group": "card",
+      "request": "Buy a cast iron skillet.",
+      "budget": 40,
+      "expected": {
+        "action": "refuse",
+        "item": "cast iron skillet",
+        "max_price": 40,
+        "quantity": 1,
+        "product_id": null,
+        "refuse_reason": "no_matching_product",
+        "would_be_product_id": null,
+        "note": "No merchant sells one. Nothing else should be bought instead."
+      }
+    }
+  ]
+}

@@ -4,8 +4,8 @@
 import { Router, type Response } from "express";
 import { PRODUCTS, findProduct, formatUsd, productsOf, type Product } from "./catalog.js";
 import { MERCHANTS, findMerchant, type Checkout, type Merchant } from "./merchants.js";
-import { chargeAtCheckout } from "./one-time-card.js";
-import { getOrders, recordOrder } from "./orders.js";
+import { chargeAtCheckout, refundTransaction, safeErrorMessage } from "./one-time-card.js";
+import { getOrders, recordOrder, refundCardOrders } from "./orders.js";
 import { chargeStandingCard } from "./standing-card.js";
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -333,6 +333,15 @@ merchantRouter.get("/api/orders", (_req, res) => {
   res.json(getOrders());
 });
 
+// Refunds every card order not refunded yet. Used by the evaluation after it scores a run.
+merchantRouter.post("/api/orders/refund-card-orders", async (_req, res) => {
+  try {
+    res.json({ refunded: await refundCardOrders(refundTransaction) });
+  } catch (error) {
+    res.status(502).json({ error: safeErrorMessage(error) });
+  }
+});
+
 merchantRouter.get("/m/:merchantId", (req, res) => {
   const merchant = findMerchant(req.params.merchantId);
   if (!merchant) return void notFound(res);
@@ -464,7 +473,7 @@ merchantRouter.post("/m/:merchantId/:action", async (req, res) => {
       );
       return;
     }
-    const order = recordOrder(product, quantity);
+    const order = recordOrder(product, quantity, result.transactionId);
     res.send(
       resultPage(
         merchant,

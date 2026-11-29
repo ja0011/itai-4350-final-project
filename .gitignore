@@ -150,3 +150,7 @@ vite.config.ts.timestamp-*
 
 # macOS
 .DS_Store
+
+# Eval trial runs and in-progress files (results/results.* are committed)
+results/trial*
+results/*.progress.jsonl

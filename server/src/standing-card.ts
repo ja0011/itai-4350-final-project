@@ -7,6 +7,7 @@ import { checkoutUrl, formatUsd, type Product } from "./catalog.js";
 import { fillCheckout } from "./checkout-bot.js";
 import {
   CardFlowError,
+  capture,
   findCardholder,
   getFinancialAccountId,
   getStripe,
@@ -49,6 +50,11 @@ async function loadStandingCard(): Promise<StandingCard> {
     };
     cardId = (await stripe.issuing.cards.create(params)).id;
   }
+  // Without a daily limit of its own, Stripe caps a card at 500 USD a day, which one
+  // evaluation passes. This is a limit on the test card, not a spending policy.
+  await stripe.issuing.cards.update(cardId, {
+    spending_controls: { spending_limits: [{ amount: 2_000_000, interval: "daily" }] },
+  });
   const card: Stripe.Issuing.Card = await stripe.issuing.cards.retrieve(cardId, { expand: ["number", "cvc"] });
   if (!card.number || !card.cvc) throw new CardFlowError("Stripe did not return the card details.");
   return {
@@ -104,9 +110,9 @@ export async function chargeStandingCard(input: CheckoutInput, product: Product)
   const card = await standing.catch(() => undefined);
   if (!card || card.number !== input.number.replace(/\s/g, "")) return undefined;
 
-  const settle = (approved: boolean, reason?: string) => {
+  const settle = (approved: boolean, reason?: string, transactionId?: string) => {
     card.lastCharge = { approved, reason };
-    return approved ? { approved } : { approved, reason: reason ?? "declined" };
+    return approved ? { approved, transactionId } : { approved, reason: reason ?? "declined" };
   };
   if (card.expiry !== input.expiry.trim() || card.cvc !== input.cvc.trim()) return settle(false, "verification_failed");
 
@@ -119,11 +125,11 @@ export async function chargeStandingCard(input: CheckoutInput, product: Product)
     merchant_data: { name: product.merchant },
   });
   if (!authorization.approved) return settle(false, authorization.request_history.at(-1)?.reason ?? "declined");
-  await getStripe().testHelpers.issuing.authorizations.capture(authorization.id);
+  const transactionId = await capture(authorization.id);
   recordPurchase({
     item: input.quantity > 1 ? `${input.quantity} x ${product.name}` : product.name,
     amount: formatUsd(amountCents),
     method: "Card",
   });
-  return settle(true);
+  return settle(true, undefined, transactionId);
 }

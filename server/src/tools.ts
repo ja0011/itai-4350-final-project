@@ -5,7 +5,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { SpendControlError } from "@coinbase/cdp-sdk/x402";
 import { STORE_URL, findProduct, formatUsd, type PaymentMethod, type Product } from "./catalog.js";
 import type { Intent } from "./intent.js";
-import { buyWithOneTimeCard } from "./one-time-card.js";
+import { CARD_MODE, buyWithOneTimeCard } from "./one-time-card.js";
 import { POLICY, checkPolicy, type PolicyDecision } from "./policy.js";
 import type { RunLog } from "./run-log.js";
 import { searchProducts } from "./search.js";
@@ -268,4 +268,6 @@ export const policyLimits = () => ({
   perPayment: { x402: formatUsd(POLICY.perPaymentCents.x402), card: formatUsd(POLICY.perPaymentCents.card) },
   perSession: formatUsd(POLICY.perSessionCents),
   approvedMerchants: POLICY.approvedMerchants.size,
+  /** "one-time": a new Stripe card per order. "pool": single-use windows on one card (see one-time-card.ts). */
+  cardMode: CARD_MODE,
 });

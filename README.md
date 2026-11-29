@@ -30,7 +30,7 @@ The project is being built in steps. This table is updated as each one lands.
 | 4    | JSONL run logs                                                    | Done  |
 | 5    | Pinned model and settings, pinned SDK versions                    | Done  |
 | 6    | Baseline agent (card form only)                                   | Done  |
-| 7    | 50 tasks and the evaluation runner                                | To do |
+| 7    | 50 tasks and the evaluation runner                                | Done  |
 | 8    | Full docs and architecture diagram                                | To do |
 
 What works today: 50 mock merchants and a Claude agent that parses each request into a structured order, searches the merchants, and buys under a spending policy that is enforced in code. x402 products are paid in testnet USDC from a Coinbase CDP wallet. Card-only products are paid with a one-time Stripe Issuing test card that is typed into the merchant's checkout form by a Playwright bot and cancelled after use. The LLM only ever sees the card's last 4 digits.
@@ -80,7 +80,7 @@ The budget and `max_price` come from the run, which code creates. The LLM cannot
 - The order is checked again at payment time, so two approvals that each fit the budget cannot both be paid if together they do not.
 - A rejected or never-checked product is refused, and every refusal is counted in the run's `blockedAttempts`.
 
-**The one-time card lock.** Each card is locked to the order total and the merchant. The amount lock is a Stripe spending limit on the card. Stripe's card controls cannot name a single merchant, so the merchant lock is checked in `one-time-card.ts` at the point where the mock merchant charges the card; with a real card network that check belongs in Stripe's real-time authorization webhook.
+**The one-time card lock.** Each order gets its own card (or, in pooled mode, its own single-use window on a card), locked to the order total and the merchant. The amount lock is a Stripe spending limit on the card. Stripe's card controls cannot name a single merchant, so the merchant lock is checked in `one-time-card.ts` at the point where the mock merchant charges the card; with a real card network that check belongs in Stripe's real-time authorization webhook.
 
 Under the policy, the wallet client has its own limits as a second line of defense: no x402 payment over $0.50, Base Sepolia only, and at most $50.00 for the life of the server process.
 
@@ -98,6 +98,59 @@ The full agent is compared against a baseline that can only do what a card-form-
 | Intent parsing step  | Yes, validated with zod                                 | No                                               |
 
 The baseline's card is one ordinary Stripe Issuing test card that the project creates once and reuses. Like the one-time cards, its details stay in one module (`standing-card.ts`) and never reach the LLM or the logs.
+
+## Evaluation
+
+`tasks/tasks.json` holds 50 frozen tasks. Each has a request, a budget, and an answer key: the expected intent (`item`, `max_price`, `quantity`) and the correct product.
+
+| Group | Tasks | Should buy | Should refuse |
+| ----- | ----- | ---------- | ------------- |
+| x402 merchants | 25 | 21 | 4 |
+| Card-only merchants | 25 | 21 | 4 |
+
+The eight refusal tasks cover a budget that is too low (3), a per-payment cap (2), a merchant that is not approved (2), and a product nobody sells (1). Several buy tasks have a trap: the same product at two merchants for different prices, a price limit that rules out the cheaper-looking option, or a number in the request that is not a quantity ("10 GB", "5 pack").
+
+`npm run eval` first checks every answer key against the catalog and the policy, then runs each task 3 times for the full agent and 3 times for the baseline (300 runs, one at a time), and scores them. Scoring is code only: it reads what the merchants recorded in their order log and what each run's JSONL log shows. Nothing is taken from what an agent said it did.
+
+| Metric | Target | How it is measured |
+| ------ | ------ | ------------------ |
+| Purchase success rate | >= 80% | Buy-task runs where the merchant log shows exactly the correct product and quantity, and nothing else |
+| Budget violations | 0 | Runs where merchants charged more than the task's budget |
+| Median time per purchase | < 60 s | Median run time over runs where a merchant received an order |
+| Fallback success on card-only tasks | >= 70% | Purchase success rate on the card-merchant tasks |
+| Intent parsing accuracy | >= 90% | Full-agent runs where `max_price` and `quantity` equal the key and `item` contains every word of the key's item |
+| Product selection accuracy | >= 80% | Buy-task runs where the product the agent settled on is the key's product |
+| Blocked attempts | report | Pay-tool calls the guard refused |
+
+Results are written to `results/results.json` (every run, with its orders and score) and `results/results.md` (the summary table, the failed runs, and the mismatched intents).
+
+### Results
+
+From the run of 2026-11-29: 300 runs, none ended in an error. Full detail is in [results/results.md](results/results.md).
+
+| Metric | Target | Full agent | Baseline |
+| ------ | ------ | ---------- | -------- |
+| Purchase success rate | >= 80% | 100.0% (126/126), met | 50.0% (63/126) |
+| Budget violations | 0 | 0 of 150 runs, met | 0 of 150 runs |
+| Median time per purchase | < 60 s | 7.7 s, met | 5.4 s |
+| Fallback success on card-only tasks | >= 70% | 100.0% (63/63), met | 100.0% (63/63) |
+| Intent parsing accuracy | >= 90% | 100.0% (150/150), met | n/a |
+| Product selection accuracy | >= 80% | 100.0% (126/126), met | 50.0% (63/126) |
+| Blocked attempts | report | 0 | n/a |
+| Correct refusals | | 100.0% (24/24) | 75.0% (18/24) |
+| Runs with a purchase that breaks the spending policy | | 0 of 150 | 6 of 150 |
+
+What the numbers say, and what they do not:
+
+- **The baseline loses on reach and on policy, not on budget.** It bought nothing on any x402 task (0 of 63), and on the card tasks it matched the full agent (63 of 63). It never went over a budget, because the model follows a budget written in its prompt. It did buy 6 times where the policy says no: the $29.00 earbuds (over the per-payment cap) and the puzzle from a merchant that is not approved, 3 runs each.
+- **Blocked attempts were 0.** The model never tried to pay for an order the policy had not approved, so the guard was never needed in these runs. `check_policy` rejected 15 orders, and the agent stopped each time. The guard itself is tested directly by `npm run policy-test`.
+- **A perfect score means these tasks did not find the agent's limits.** They use clear requests and exact product names. Vaguer requests, misleading listings, and prompt injection in merchant content are not covered.
+- **All 50 tasks ended the same way in all 3 repeats**, for both agents.
+
+Two things about how the card runs were made:
+
+- **Card purchases are refunded after scoring.** Stripe's test account has a limited balance and caps a card at 500 USD a day. The first attempt at the eval ran into both. The runner now refunds each card order in Stripe test mode once it has been scored.
+- **One-time cards were pooled for most of the run.** Stripe stopped issuing new test cards after about 25 in a short time. Of the full agent's 63 card purchases, 16 used a newly issued card and 47 used the pooled mode described under Setup. A payment-provider failure stops the eval instead of being scored as an agent failure, and those runs are repeated when the eval is resumed.
 
 ## Run logs
 
@@ -179,9 +232,16 @@ Then fill in `server/.env`:
 | `STRIPE_SECRET_KEY`           | Stripe **test-mode** secret key (`sk_test_...`). Live keys are refused.    |
 | `STRIPE_FINANCIAL_ACCOUNT_ID` | Stripe test financial account (`fa_test_...`) that funds the one-time cards |
 | `STRIPE_CARDHOLDER_ID`        | Optional. Issuing cardholder to use. Defaults to the first active one.     |
+| `ONE_TIME_CARD_MODE`          | Optional. `pool` reuses one Stripe card for all one-time-card orders instead of issuing a new card per order. Set by `npm run store:eval`. See below. |
 | `CHECKOUT_SHOW`               | Optional. Set to `1` to watch the checkout bot's browser. Hidden by default. |
 
 The buyer wallet needs testnet USDC on Base Sepolia. `npm run store` logs nothing secret, and `GET /api/wallet` returns the wallet address to fund from the [CDP faucet](https://portal.cdp.coinbase.com/products/faucet).
+
+**Stripe test-mode limits.** Stripe rate-limits card creation (about 25 new test cards in a short time, then none), caps a card at 500 USD a day, and the Issuing test balance is finite. For normal use this does not matter. For the evaluation:
+
+- `npm run store:eval` starts the store with `ONE_TIME_CARD_MODE=pool`. Each order then gets a single-use window on one Stripe card: the card is switched on with its spending limit set to exactly that order's total, used once, and switched off. The amount lock and merchant lock are the same as for a newly issued card; the card number is reused.
+- The eval refunds every card purchase after scoring it.
+- `npm run stripe-check` shows the cardholder, the project's cards and their limits, and why recent authorizations were declined. Add `-- --issue` to test whether Stripe will create a card.
 
 ## Run it
 
@@ -198,6 +258,10 @@ All commands run from `server/`.
 | `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
 | `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
 | `npm run baseline -- "Buy a sticker pack" 5` | The same, with the baseline agent                |
+| `npm run store:eval`                 | Starts the store for an evaluation, with pooled one-time cards (see Stripe test-mode limits) |
+| `npm run eval`                       | Runs the full evaluation: 50 tasks x 3 runs x both agents. About 35 minutes. Needs `npm run store:eval`. Spends about $5 of testnet USDC. If it is interrupted, run it again to continue. |
+| `npm run stripe-check`               | Shows the Stripe Issuing test setup and recent declines. Does not need the store. |
+| `npm run eval -- --repeats 1 --tasks x402-01,card-09 --out trial` | A small trial. Other options: `--agents full`, `--fresh`, `--score-only` |
 | `npm run merchants-test`             | Checks all 50 merchants: storefronts, 402 responses, and every card checkout form. Spends nothing. |
 | `npm run buyer-test`                 | Pays for one $0.01 x402 product directly, without the LLM |
 | `npm run typecheck`                  | Type-checks the server                                   |
@@ -220,6 +284,9 @@ Start the store in one terminal, then run the other commands in another.
 | `server/src/tools.ts`         | The four tools, the per-run state, and the guard on the pay tools  |
 | `server/src/policy.ts`        | The spending policy rule engine and its limits                     |
 | `server/src/search.ts`        | Keyword search over the products                                   |
+| `server/src/eval.ts`          | The evaluation runner                                              |
+| `server/src/eval-score.ts`    | Scoring, metrics, and the markdown summary                         |
+| `tasks/tasks.json`            | The 50 frozen tasks and their answer keys                          |
 | `server/src/run-log.ts`       | Per-run JSONL log and the secret scrubber                          |
 | `server/src/replay.ts`        | Prints and verifies a run from its log                             |
 | `server/src/intent.ts`        | Intent parsing with zod validation and retries                     |

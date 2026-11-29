@@ -69,26 +69,70 @@ export function getFinancialAccountId() {
 // at STRIPE_API_VERSION (it's what the Dashboard sends), so it's added through this type.
 export type CardCreateParamsV2 = Stripe.Issuing.CardCreateParams & { financial_account_v2: string };
 
+// Stripe rate-limits how many cards an account may create (about 30 in a day in test mode,
+// after which it refuses all new cards). A real one-time card per order is the default and
+// is fine for normal use, but an evaluation makes more card purchases than that allows.
+//
+// ONE_TIME_CARD_MODE=pool (npm run store:eval) keeps ONE Stripe card and gives each order
+// a single-use window on it instead: the card is switched on and its Stripe spending limit
+// is set to exactly this order's total, the order is paid, and the card is switched off
+// again. Between orders it is inactive and Stripe declines everything. The amount lock and
+// the merchant lock are the same as for a freshly issued card; what differs is that the
+// card number is reused from order to order.
+export const CARD_MODE: "one-time" | "pool" = process.env.ONE_TIME_CARD_MODE === "pool" ? "pool" : "one-time";
+const POOL_ROLE = "one-time-pool";
+// Stripe applies a default 500 USD daily limit to a card with no daily limit of its own.
+// The pooled card serves many orders a day, each still capped by its per-order limit.
+const POOL_DAILY_LIMIT_CENTS = 2_000_000;
+let poolCardId: string | undefined;
+
 async function issueCard(product: Product, quantity: number): Promise<CardRecord> {
   const financialAccountId = getFinancialAccountId();
   const cardholder = await findCardholder();
   const amountCents = product.priceCents * quantity;
-  const params: CardCreateParamsV2 = {
-    cardholder: cardholder.id,
-    currency: "usd",
-    type: "virtual",
-    status: "active",
-    financial_account_v2: financialAccountId,
-    // Amount lock: Stripe itself declines any authorization above the order total.
-    spending_controls: {
-      spending_limits: [{ amount: amountCents, interval: "per_authorization" }],
-    },
-    metadata: { product: product.id, merchant: product.merchantId, quantity: String(quantity) },
-  };
-  const created = await getStripe().issuing.cards.create(params);
+  const metadata = { product: product.id, merchant: product.merchantId, quantity: String(quantity) };
+  // Amount lock: Stripe itself declines any authorization above the order total.
+  const perOrder = { amount: amountCents, interval: "per_authorization" as const };
+
+  let cardId: string;
+  if (CARD_MODE === "pool") {
+    if (!poolCardId) {
+      const cards = await getStripe().issuing.cards.list({ cardholder: cardholder.id, limit: 100 });
+      poolCardId = cards.data.find((c) => c.metadata.role === POOL_ROLE && c.status !== "canceled")?.id;
+    }
+    if (!poolCardId) {
+      const params: CardCreateParamsV2 = {
+        cardholder: cardholder.id,
+        currency: "usd",
+        type: "virtual",
+        status: "inactive",
+        financial_account_v2: financialAccountId,
+        metadata: { role: POOL_ROLE },
+      };
+      poolCardId = (await getStripe().issuing.cards.create(params)).id;
+    }
+    // Open the single-use window: lock to this order, then switch the card on.
+    await getStripe().issuing.cards.update(poolCardId, {
+      status: "active",
+      spending_controls: { spending_limits: [perOrder, { amount: POOL_DAILY_LIMIT_CENTS, interval: "daily" }] },
+      metadata: { role: POOL_ROLE, ...metadata },
+    });
+    cardId = poolCardId;
+  } else {
+    const params: CardCreateParamsV2 = {
+      cardholder: cardholder.id,
+      currency: "usd",
+      type: "virtual",
+      status: "active",
+      financial_account_v2: financialAccountId,
+      spending_controls: { spending_limits: [perOrder] },
+      metadata,
+    };
+    cardId = (await getStripe().issuing.cards.create(params)).id;
+  }
 
   // number and cvc are only returned by "Retrieve a card" with expand.
-  const card = await getStripe().issuing.cards.retrieve(created.id, { expand: ["number", "cvc"] });
+  const card = await getStripe().issuing.cards.retrieve(cardId, { expand: ["number", "cvc"] });
   if (!card.number || !card.cvc) throw new CardFlowError("Stripe did not return the card details.");
 
   const record: CardRecord = {
@@ -118,7 +162,18 @@ function clearSecrets(record: CardRecord) {
   record.expiry = "";
 }
 
-const cancelCard = (cardId: string) => getStripe().issuing.cards.update(cardId, { status: "canceled" });
+// Ends a card's use: a one-time card is cancelled for good, the pooled card is switched off.
+const cancelCard = (cardId: string) =>
+  getStripe().issuing.cards.update(cardId, { status: CARD_MODE === "pool" ? "inactive" : "canceled" });
+
+// The pooled card serves one order at a time.
+let poolQueue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  if (CARD_MODE !== "pool") return work();
+  const next = poolQueue.then(work, work);
+  poolQueue = next.catch(() => {});
+  return next;
+}
 
 // Only Stripe's and this module's error messages are passed on; anything else (e.g. a
 // Playwright error) could echo what was typed into the form, so it gets a generic message.
@@ -130,7 +185,9 @@ export const safeErrorMessage = (error: unknown) =>
  * merchant's checkout with it, and cancels it. Returns only last4, brand, and the outcome.
  * The caller (tools.ts) is responsible for the policy check.
  */
-export async function buyWithOneTimeCard(product: Product, quantity: number) {
+export const buyWithOneTimeCard = (product: Product, quantity: number) => oneAtATime(() => buyOnce(product, quantity));
+
+async function buyOnce(product: Product, quantity: number) {
   if (product.method !== "card") return { ok: false, error: `${product.name} cannot be bought with a card.` };
   const totalCents = product.priceCents * quantity;
   const balanceCents = await getOnchainUsdcCents();
@@ -174,6 +231,16 @@ export function cardLockViolation(lock: CardLock, charge: { merchantId: string; 
   return undefined;
 }
 
+/** Captures an approved authorization and returns the id of the resulting transaction. */
+export async function capture(authorizationId: string) {
+  const captured = await getStripe().testHelpers.issuing.authorizations.capture(authorizationId, { expand: ["transactions"] });
+  const last = captured.transactions.at(-1);
+  return typeof last === "string" ? last : last?.id;
+}
+
+/** Refunds a captured test transaction, returning the money to the Issuing test balance. */
+export const refundTransaction = (transactionId: string) => getStripe().testHelpers.issuing.transactions.refund(transactionId);
+
 export type CheckoutInput = { number: string; /** MM/YY */ expiry: string; cvc: string; productId: string; quantity: number };
 
 // Called by a merchant's checkout route with the submitted card fields.
@@ -208,7 +275,7 @@ export async function chargeAtCheckout({ number, expiry, cvc, productId, quantit
     merchant_data: { name: product.merchant },
   });
   if (!authorization.approved) return decline(authorization.request_history.at(-1)?.reason ?? "declined");
-  await getStripe().testHelpers.issuing.authorizations.capture(authorization.id);
+  const transactionId = await capture(authorization.id);
   await cancelCard(record.cardId);
 
   // The USDC funding of this card is simulated: Stripe charges its own test-mode balance,
@@ -219,5 +286,5 @@ export async function chargeAtCheckout({ number, expiry, cvc, productId, quantit
     method: "One-time card",
   });
   record.outcome = "approved";
-  return { approved: true, item: product.name, amount: formatUsd(amountCents) };
+  return { approved: true, transactionId };
 }

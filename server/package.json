@@ -5,13 +5,16 @@
   "main": "index.js",
   "scripts": {
     "store": "tsx src/store.ts",
+    "store:eval": "ONE_TIME_CARD_MODE=pool tsx src/store.ts",
     "agent": "tsx src/agent-test.ts",
     "baseline": "tsx src/agent-test.ts --baseline",
+    "eval": "tsx src/eval.ts",
     "intent": "tsx src/intent-test.ts",
     "policy-test": "tsx src/policy-test.ts",
     "replay": "tsx src/replay.ts",
     "log-test": "tsx src/log-test.ts",
     "pin-test": "tsx src/pin-test.ts",
+    "stripe-check": "tsx src/stripe-check.ts",
     "buyer-test": "tsx src/buyer-test.ts",
     "merchants-test": "tsx src/merchants-test.ts",
     "typecheck": "tsc --noEmit"
