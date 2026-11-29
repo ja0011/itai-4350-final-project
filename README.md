@@ -6,7 +6,21 @@ An LLM shopping agent that pays with [x402](https://www.x402.org/) (testnet USDC
 
 Everything runs on testnet and in Stripe test mode. No real money moves.
 
-> This repo started as a hackathon project. That version is saved at the `hackathon-version` tag.
+On the evaluation (50 tasks, 3 runs each) the agent bought the correct product in 126 of 126 runs where something should be bought, refused in 24 of 24 where nothing should be, and never went over a budget. The baseline bought the correct product in 63 of 126. See [Results](#results).
+
+> This repo started as a hackathon project. That version is saved at the `hackathon-version` tag. [DEVMESSAGES.md](DEVMESSAGES.md) is the log of how this version was built.
+
+## What it does
+
+You give the agent a request and a budget, for example "I need two 6 ft USB-C cables, no more than $10 each" and $25.
+
+1. **Parse.** The LLM turns the request into a structured order, `{item, max_price, quantity}`. Code validates it and asks again if it is wrong.
+2. **Search.** The LLM searches 50 mock merchants (200 products) and picks the cheapest product that is what the user asked for.
+3. **Check.** The LLM asks the policy engine to approve the order. The policy is code: budget, price limit, per-payment and per-session caps, approved merchants.
+4. **Pay.** If the merchant supports x402, the agent pays in testnet USDC. If the merchant only takes cards, the agent gets a one-time Stripe Issuing test card locked to that order, and a browser bot types it into the merchant's checkout form.
+5. **Log.** Every prompt, tool call, tool result, policy decision, and the outcome go to a JSONL file. Card numbers and keys never do.
+
+The pay tools refuse any order the policy has not approved in the same run, whatever the LLM asks for.
 
 ## What the LLM does and what code does
 
@@ -17,23 +31,120 @@ Everything runs on testnet and in Stripe test mode. No real money moves.
 | Picks the best product under budget                | Logs everything                          |
 | Chooses the payment path                           | Keeps card numbers and keys from the LLM |
 
-## Status
+## Architecture
 
-The project is being built in steps. This table is updated as each one lands.
+```mermaid
+flowchart TD
+    user["User request and budget"] --> intent["Intent parser<br/>LLM, validated by zod, up to 2 retries"]
+    intent -->|"item, max_price, quantity"| loop["Tool-use loop<br/>LLM chooses the tools"]
 
-| Step | What                                                              | State |
-| ---- | ----------------------------------------------------------------- | ----- |
-| 0    | Clean up the hackathon code                                       | Done  |
-| 1    | 50 mock merchants (25 x402, 25 card-only)                         | Done  |
-| 2    | Intent parsing into `{item, max_price, quantity}`, checked by zod | Done  |
-| 3    | Tools: `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | Done  |
-| 4    | JSONL run logs                                                    | Done  |
-| 5    | Pinned model and settings, pinned SDK versions                    | Done  |
-| 6    | Baseline agent (card form only)                                   | Done  |
-| 7    | 50 tasks and the evaluation runner                                | Done  |
-| 8    | Full docs and architecture diagram                                | To do |
+    loop --> search["search_merchant"]
+    loop --> check["check_policy"]
+    loop --> payx["pay_x402"]
+    loop --> card["issue_card"]
 
-What works today: 50 mock merchants and a Claude agent that parses each request into a structured order, searches the merchants, and buys under a spending policy that is enforced in code. x402 products are paid in testnet USDC from a Coinbase CDP wallet. Card-only products are paid with a one-time Stripe Issuing test card that is typed into the merchant's checkout form by a Playwright bot and cancelled after use. The LLM only ever sees the card's last 4 digits.
+    search --> catalog[("Catalog<br/>50 merchants, 200 products")]
+    check --> policy["Policy engine (code)<br/>budget, max price, caps, approved merchants"]
+    policy -->|"approved orders"| guard
+
+    payx --> guard{"Guard (code)<br/>approved in this run?"}
+    card --> guard
+    guard -->|"no"| blocked["Refused and counted"]
+    guard -->|"yes, x402"| wallet["CDP wallet<br/>USDC on Base Sepolia"]
+    guard -->|"yes, card"| onetime["One-time card<br/>Stripe Issuing, test mode"]
+
+    wallet -->|"HTTP 402, then payment"| mx["25 x402 merchants"]
+    onetime --> bot["Checkout bot<br/>Playwright fills the form"]
+    bot --> mc["25 card-only merchants"]
+
+    mx --> orders[("Merchant order log")]
+    mc --> orders
+    loop -.-> runlog[("Run log<br/>one JSONL file per run")]
+    intent -.-> runlog
+    guard -.-> runlog
+
+    orders --> eval["Eval scorer (code)"]
+    runlog --> eval
+    tasks[("tasks/tasks.json<br/>50 tasks and answer keys")] --> eval
+    eval --> results[("results/results.json<br/>results/results.md")]
+```
+
+Everything in the diagram runs on your machine except three services: the Anthropic API (the LLM), Coinbase's x402 facilitator and Base Sepolia (USDC payments), and Stripe (test cards). The merchants, the agent API, and the checkout pages are all one local Express server on port 3000.
+
+The baseline agent uses the same loop, search, checkout bot, and card merchants, but has only `search_merchant` and `pay_with_card`: no intent parser, no policy engine, no guard, no x402, and one reusable card.
+
+## Setup
+
+Needs Node 24.
+
+    cd server
+    npm install
+    npx playwright install chromium
+    cp .env.example .env
+
+Then fill in `server/.env`:
+
+| Variable                      | What it is                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `CDP_API_KEY_ID`              | Coinbase Developer Platform API key id                                     |
+| `CDP_API_KEY_SECRET`          | Coinbase Developer Platform API key secret                                 |
+| `CDP_WALLET_SECRET`           | CDP wallet secret, used to sign x402 payments                              |
+| `ANTHROPIC_API_KEY`           | Anthropic API key for the agent                                            |
+| `STRIPE_SECRET_KEY`           | Stripe **test-mode** secret key (`sk_test_...`). Live keys are refused.    |
+| `STRIPE_FINANCIAL_ACCOUNT_ID` | Stripe test financial account (`fa_test_...`) that funds the one-time cards |
+| `STRIPE_CARDHOLDER_ID`        | Optional. Issuing cardholder to use. Defaults to the first active one.     |
+| `ONE_TIME_CARD_MODE`          | Optional. `pool` reuses one Stripe card for all one-time-card orders instead of issuing a new card per order. Set by `npm run store:eval`. See below. |
+| `CHECKOUT_SHOW`               | Optional. Set to `1` to watch the checkout bot's browser. Hidden by default. |
+
+The buyer wallet needs testnet USDC on Base Sepolia. Start the store, open http://localhost:3000/api/wallet to see the wallet address and balance, and fund that address from the [CDP faucet](https://portal.cdp.coinbase.com/products/faucet). A full evaluation spends about $5.
+
+Stripe needs Issuing enabled in test mode, with one active cardholder and a funded test financial account. `npm run stripe-check` shows whether that is in place.
+
+Live keys are refused: the Stripe key must start with `sk_test_` or `rk_test_`, and the wallet client only pays on Base Sepolia.
+
+**Stripe test-mode limits.** Stripe rate-limits card creation (about 25 new test cards in a short time, then none), caps a card at 500 USD a day, and the Issuing test balance is finite. For normal use this does not matter. For the evaluation:
+
+- `npm run store:eval` starts the store with `ONE_TIME_CARD_MODE=pool`. Each order then gets a single-use window on one Stripe card: the card is switched on with its spending limit set to exactly that order's total, used once, and switched off. The amount lock and merchant lock are the same as for a newly issued card; the card number is reused.
+- The eval refunds every card purchase after scoring it.
+- `npm run stripe-check` shows the cardholder, the project's cards and their limits, and why recent authorizations were declined. Add `-- --issue` to test whether Stripe will create a card.
+
+## Run it
+
+All commands run from `server/`.
+
+| Command                              | What it does                                             |
+| ------------------------------------ | -------------------------------------------------------- |
+| `npm run store`                      | Starts the 50 mock merchants and the agent API on port 3000 |
+| `npm run agent -- "Buy a 7-day weather forecast" 0.10` | Sends one request and a budget in dollars (default 5) to the agent and prints the reply |
+| `npm run policy-test`                | Tests the policy rules, search, the card lock, and the guard by calling the pay tools directly without approval. Spends $0.03 of testnet USDC. |
+| `npm run replay`                     | Prints the most recent run from its log and verifies it. `npm run replay -- <run id>` picks a run. |
+| `npm run log-test`                   | Tests the log scrubber and scans every file in `logs/` for card numbers and keys. Does not need the store. |
+| `npm run pin-test`                   | Checks that every dependency version is exact and installed as pinned, and shows the API rejecting `temperature: 0`. Does not need the store. |
+| `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
+| `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
+| `npm run baseline -- "Buy a sticker pack" 5` | The same, with the baseline agent                |
+| `npm run store:eval`                 | Starts the store for an evaluation, with pooled one-time cards (see Stripe test-mode limits) |
+| `npm run eval`                       | Runs the full evaluation: 50 tasks x 3 runs x both agents. About 35 minutes. Needs `npm run store:eval`. Spends about $5 of testnet USDC. If it is interrupted, run it again to continue. |
+| `npm run stripe-check`               | Shows the Stripe Issuing test setup and recent declines. Does not need the store. |
+| `npm run eval -- --repeats 1 --tasks x402-01,card-09 --out trial` | A small trial. Other options: `--agents full`, `--fresh`, `--score-only` |
+| `npm run merchants-test`             | Checks all 50 merchants: storefronts, 402 responses, and every card checkout form. Spends nothing. |
+| `npm run buyer-test`                 | Pays for one $0.01 x402 product directly, without the LLM |
+| `npm run typecheck`                  | Type-checks the server                                   |
+
+Start the store in one terminal, then run the other commands in another.
+
+To run the agent once:
+
+    npm run store
+    npm run agent -- "I need two 6 ft USB-C cables, no more than $10 each" 25
+    npm run replay
+
+To run the evaluation:
+
+    npm run store:eval
+    npm run eval
+
+Results land in `results/results.md`.
 
 ## Intent parsing
 
@@ -212,62 +323,6 @@ No two card checkouts are the same. They differ in:
 
 Merchants validate what is typed (card number length, expiry format, security code), so a value put in the wrong box is rejected. Every sale is written to `logs/merchant-orders.jsonl` and served at `GET /api/orders`; it never contains card data.
 
-## Setup
-
-Needs Node 24.
-
-    cd server
-    npm install
-    npx playwright install chromium
-    cp .env.example .env
-
-Then fill in `server/.env`:
-
-| Variable                      | What it is                                                                 |
-| ----------------------------- | -------------------------------------------------------------------------- |
-| `CDP_API_KEY_ID`              | Coinbase Developer Platform API key id                                     |
-| `CDP_API_KEY_SECRET`          | Coinbase Developer Platform API key secret                                 |
-| `CDP_WALLET_SECRET`           | CDP wallet secret, used to sign x402 payments                              |
-| `ANTHROPIC_API_KEY`           | Anthropic API key for the agent                                            |
-| `STRIPE_SECRET_KEY`           | Stripe **test-mode** secret key (`sk_test_...`). Live keys are refused.    |
-| `STRIPE_FINANCIAL_ACCOUNT_ID` | Stripe test financial account (`fa_test_...`) that funds the one-time cards |
-| `STRIPE_CARDHOLDER_ID`        | Optional. Issuing cardholder to use. Defaults to the first active one.     |
-| `ONE_TIME_CARD_MODE`          | Optional. `pool` reuses one Stripe card for all one-time-card orders instead of issuing a new card per order. Set by `npm run store:eval`. See below. |
-| `CHECKOUT_SHOW`               | Optional. Set to `1` to watch the checkout bot's browser. Hidden by default. |
-
-The buyer wallet needs testnet USDC on Base Sepolia. `npm run store` logs nothing secret, and `GET /api/wallet` returns the wallet address to fund from the [CDP faucet](https://portal.cdp.coinbase.com/products/faucet).
-
-**Stripe test-mode limits.** Stripe rate-limits card creation (about 25 new test cards in a short time, then none), caps a card at 500 USD a day, and the Issuing test balance is finite. For normal use this does not matter. For the evaluation:
-
-- `npm run store:eval` starts the store with `ONE_TIME_CARD_MODE=pool`. Each order then gets a single-use window on one Stripe card: the card is switched on with its spending limit set to exactly that order's total, used once, and switched off. The amount lock and merchant lock are the same as for a newly issued card; the card number is reused.
-- The eval refunds every card purchase after scoring it.
-- `npm run stripe-check` shows the cardholder, the project's cards and their limits, and why recent authorizations were declined. Add `-- --issue` to test whether Stripe will create a card.
-
-## Run it
-
-All commands run from `server/`.
-
-| Command                              | What it does                                             |
-| ------------------------------------ | -------------------------------------------------------- |
-| `npm run store`                      | Starts the 50 mock merchants and the agent API on port 3000 |
-| `npm run agent -- "Buy a 7-day weather forecast" 0.10` | Sends one request and a budget in dollars (default 5) to the agent and prints the reply |
-| `npm run policy-test`                | Tests the policy rules, search, the card lock, and the guard by calling the pay tools directly without approval. Spends $0.03 of testnet USDC. |
-| `npm run replay`                     | Prints the most recent run from its log and verifies it. `npm run replay -- <run id>` picks a run. |
-| `npm run log-test`                   | Tests the log scrubber and scans every file in `logs/` for card numbers and keys. Does not need the store. |
-| `npm run pin-test`                   | Checks that every dependency version is exact and installed as pinned, and shows the API rejecting `temperature: 0`. Does not need the store. |
-| `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
-| `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
-| `npm run baseline -- "Buy a sticker pack" 5` | The same, with the baseline agent                |
-| `npm run store:eval`                 | Starts the store for an evaluation, with pooled one-time cards (see Stripe test-mode limits) |
-| `npm run eval`                       | Runs the full evaluation: 50 tasks x 3 runs x both agents. About 35 minutes. Needs `npm run store:eval`. Spends about $5 of testnet USDC. If it is interrupted, run it again to continue. |
-| `npm run stripe-check`               | Shows the Stripe Issuing test setup and recent declines. Does not need the store. |
-| `npm run eval -- --repeats 1 --tasks x402-01,card-09 --out trial` | A small trial. Other options: `--agents full`, `--fresh`, `--score-only` |
-| `npm run merchants-test`             | Checks all 50 merchants: storefronts, 402 responses, and every card checkout form. Spends nothing. |
-| `npm run buyer-test`                 | Pays for one $0.01 x402 product directly, without the LLM |
-| `npm run typecheck`                  | Type-checks the server                                   |
-
-Start the store in one terminal, then run the other commands in another.
-
 ## Code map
 
 | File                          | What it does                                                       |
@@ -287,6 +342,8 @@ Start the store in one terminal, then run the other commands in another.
 | `server/src/eval.ts`          | The evaluation runner                                              |
 | `server/src/eval-score.ts`    | Scoring, metrics, and the markdown summary                         |
 | `tasks/tasks.json`            | The 50 frozen tasks and their answer keys                          |
+| `results/`                    | The latest evaluation results                                      |
+| `DEVMESSAGES.md`              | Changelog: what was built, in order, and what went wrong on the way |
 | `server/src/run-log.ts`       | Per-run JSONL log and the secret scrubber                          |
 | `server/src/replay.ts`        | Prints and verifies a run from its log                             |
 | `server/src/intent.ts`        | Intent parsing with zod validation and retries                     |
