@@ -14,7 +14,12 @@ console.log(`HTTP ${response.status}`);
 console.log(`You: ${message} (budget $${Number(budget).toFixed(2)})`);
 console.log(`Intent: ${JSON.stringify(data.intent)} after ${data.intentAttempts} model call(s)`);
 console.log(`Agent: ${data.reply ?? data.error}`);
-console.log(`Balance: ${data.balance}`);
+console.log(`Outcome: ${data.outcome}, spent ${data.spent}, balance ${data.balance}`);
+for (const check of data.policyChecks ?? []) {
+  const why = check.violations.map((v: { rule: string }) => v.rule).join(", ");
+  console.log(`Policy: ${check.productId} x${check.quantity} -> ${check.approved ? "approved" : `rejected (${why})`}`);
+}
+console.log(`Blocked payment attempts: ${data.blockedAttempts?.length ?? 0}`, data.blockedAttempts?.length ? data.blockedAttempts : "");
 console.log("Purchases:", data.purchases);
 
 export {};

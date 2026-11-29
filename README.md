@@ -26,14 +26,14 @@ The project is being built in steps. This table is updated as each one lands.
 | 0    | Clean up the hackathon code                                       | Done  |
 | 1    | 50 mock merchants (25 x402, 25 card-only)                         | Done  |
 | 2    | Intent parsing into `{item, max_price, quantity}`, checked by zod | Done  |
-| 3    | Tools: `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | To do |
+| 3    | Tools: `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | Done  |
 | 4    | JSONL run logs                                                    | To do |
 | 5    | Pinned model, temperature 0, pinned SDK versions                  | To do |
 | 6    | Baseline agent (card form only)                                   | To do |
 | 7    | 50 tasks and the evaluation runner                                | To do |
 | 8    | Full docs and architecture diagram                                | To do |
 
-What works today: 50 mock merchants and a Claude agent that parses each request into a structured order and buys from them. x402 products are paid in USDC from a Coinbase CDP wallet, with per-payment ($5.00) and per-session ($20.00) caps enforced by the wallet client. Card-only products are paid with a one-time Stripe Issuing card that is capped at the product price, typed into the merchant's checkout form by a Playwright bot, and cancelled after use. The LLM only ever sees the card's last 4 digits.
+What works today: 50 mock merchants and a Claude agent that parses each request into a structured order, searches the merchants, and buys under a spending policy that is enforced in code. x402 products are paid in testnet USDC from a Coinbase CDP wallet. Card-only products are paid with a one-time Stripe Issuing test card that is typed into the merchant's checkout form by a Playwright bot and cancelled after use. The LLM only ever sees the card's last 4 digits.
 
 ## Intent parsing
 
@@ -49,7 +49,40 @@ Before any tool is called, the LLM turns the request and the budget into a struc
 
 The answer is validated with a zod schema: `item` must not be empty, `max_price` must be above 0 and not above the budget, `quantity` must be a whole number from 1 to 20, and no other fields are allowed. A rejected answer is sent back to the model with the reasons, up to 2 retries. After 3 failed attempts the agent buys nothing.
 
-The budget is not enforced in code yet. That is step 3; today the LLM is only told to respect it.
+## Tools and the spending policy
+
+After the intent is parsed, the LLM works with four tools:
+
+| Tool                              | What it does                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `search_merchant(query)`          | Keyword search over all 200 products. Returns product id, name, merchant, price, and payment method |
+| `check_policy(product_id, quantity)` | Runs the order through the rule engine. Returns approved or the list of rules it breaks      |
+| `pay_x402(product_id)`            | Pays for an approved x402 order in USDC, one payment per unit                                  |
+| `issue_card(product_id)`          | Pays for an approved card order with a one-time card, through the merchant's checkout form     |
+
+The policy is plain code in `server/src/policy.ts`. It rejects an order when any of these is true:
+
+| Rule                    | Rejects when                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `over_budget`           | Order total plus what the run already spent is over the user's budget        |
+| `over_max_price`        | The unit price is over the intent's `max_price`                              |
+| `over_per_payment_cap`  | An x402 payment is over $0.50, or a card payment is over $25.00              |
+| `over_session_cap`      | The run's total spending would pass $40.00                                   |
+| `merchant_not_approved` | The merchant is not on the approved list (46 of the 50 are)                  |
+| `invalid_quantity`      | Quantity is not a whole number from 1 to 20                                  |
+| `unknown_product`       | No product has that id                                                       |
+
+The budget and `max_price` come from the run, which code creates. The LLM cannot pass them to `check_policy`, so it cannot loosen them.
+
+**The guard.** `pay_x402` and `issue_card` refuse any product that `check_policy` has not approved in the same run, no matter what the LLM asks:
+
+- An approval covers one payment and is then used up.
+- The order is checked again at payment time, so two approvals that each fit the budget cannot both be paid if together they do not.
+- A rejected or never-checked product is refused, and every refusal is counted in the run's `blockedAttempts`.
+
+**The one-time card lock.** Each card is locked to the order total and the merchant. The amount lock is a Stripe spending limit on the card. Stripe's card controls cannot name a single merchant, so the merchant lock is checked in `one-time-card.ts` at the point where the mock merchant charges the card; with a real card network that check belongs in Stripe's real-time authorization webhook.
+
+Under the policy, the wallet client has its own limits as a second line of defense: no x402 payment over $0.50, Base Sepolia only, and at most $50.00 for the life of the server process.
 
 ## The mock merchants
 
@@ -65,7 +98,7 @@ Several merchants sell the same thing at different prices (for example a 7-day f
 
 No two card checkouts are the same. They differ in:
 
-- **URL shape:** `/checkout?item=`, `/buy/<item>`, or `/cart/<item>/payment`
+- **URL shape:** `/checkout?item=`, `/buy/<item>`, or `/cart/<item>/payment` (add `qty=N` to buy several)
 - **Field names:** from `cardNumber` to `x_card_num` to names that say nothing, like `f1` or `a`
 - **How fields are described:** `<label for>`, a wrapping `<label>`, placeholder only, or `aria-label` only
 - **Expiry:** one field (`MM/YY`, `MM/YYYY`, or `MMYY`), two inputs, or two dropdowns, with 2- or 4-digit years
@@ -108,6 +141,7 @@ All commands run from `server/`.
 | ------------------------------------ | -------------------------------------------------------- |
 | `npm run store`                      | Starts the 50 mock merchants and the agent API on port 3000 |
 | `npm run agent -- "Buy a 7-day weather forecast" 0.10` | Sends one request and a budget in dollars (default 5) to the agent and prints the reply |
+| `npm run policy-test`                | Tests the policy rules, search, the card lock, and the guard by calling the pay tools directly without approval. Spends $0.03 of testnet USDC. |
 | `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
 | `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
 | `npm run merchants-test`             | Checks all 50 merchants: storefronts, 402 responses, and every card checkout form. Spends nothing. |
@@ -123,12 +157,15 @@ Start the store in one terminal, then run the other commands in another.
 | `server/src/store.ts`         | Express server: x402 payment middleware, wallet and agent API      |
 | `server/src/merchants.ts`     | The 50 merchants: products, prices, and each card checkout's design |
 | `server/src/merchant-pages.ts` | Storefronts, paid x402 endpoints, and the card checkout pages      |
-| `server/src/catalog.ts`       | Product list built from the merchants, and the spend caps          |
+| `server/src/catalog.ts`       | Product list built from the merchants                              |
 | `server/src/orders.ts`        | Merchant-side order log                                            |
 | `server/src/agent.ts`         | Parses the intent, then runs the Claude tool-use loop              |
+| `server/src/tools.ts`         | The four tools, the per-run state, and the guard on the pay tools  |
+| `server/src/policy.ts`        | The spending policy rule engine and its limits                     |
+| `server/src/search.ts`        | Keyword search over the products                                   |
 | `server/src/intent.ts`        | Intent parsing with zod validation and retries                     |
 | `server/src/llm.ts`           | The Anthropic client and the model id                              |
-| `server/src/wallet.ts`        | x402 buyer client with spend caps, on-chain USDC balance           |
+| `server/src/wallet.ts`        | x402 buyer client with backstop limits, on-chain USDC balance      |
 | `server/src/one-time-card.ts` | Issues, charges, and cancels one-time Stripe Issuing cards         |
 | `server/src/checkout-bot.ts`  | Playwright bot that recognizes and fills in any merchant's card form |
 | `server/src/env.ts`           | Loads `server/.env`                                                |

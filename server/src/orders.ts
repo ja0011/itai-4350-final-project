@@ -10,6 +10,8 @@ export type Order = {
   at: string;
   merchantId: string;
   productId: string;
+  quantity: number;
+  /** Total charged for the order. */
   amountCents: number;
   method: PaymentMethod;
 };
@@ -19,13 +21,14 @@ const LOG_PATH = `${LOG_DIR}merchant-orders.jsonl`;
 
 const orders: Order[] = [];
 
-export function recordOrder(product: Product) {
+export function recordOrder(product: Product, quantity = 1) {
   const order: Order = {
     orderId: `ord_${Date.now().toString(36)}_${orders.length + 1}`,
     at: new Date().toISOString(),
     merchantId: product.merchantId,
     productId: product.id,
-    amountCents: product.priceCents,
+    quantity,
+    amountCents: product.priceCents * quantity,
     method: product.method,
   };
   orders.push(order);

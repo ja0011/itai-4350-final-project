@@ -2,17 +2,20 @@
 // in this module's memory: never log them, return them to the agent, or send them to
 // any client other than the merchant checkout form filled by checkout-bot.ts.
 import Stripe from "stripe";
-import { STORE_URL, findProduct, formatUsd, type Product } from "./catalog.js";
+import { checkoutUrl, findProduct, formatUsd, type Product } from "./catalog.js";
 import { fillCheckout } from "./checkout-bot.js";
 import { getOnchainUsdcCents, recordPurchase } from "./wallet.js";
 
 type Outcome = "pending" | "approved" | "declined";
 
-type CardRecord = {
+/** What a card is locked to. */
+export type CardLock = { merchantId: string; amountCents: number };
+
+type CardRecord = CardLock & {
   cardId: string;
-  itemId: string;
+  productId: string;
+  quantity: number;
   merchant: string;
-  priceCents: number;
   last4: string;
   brand: string;
   cardholderName: string;
@@ -66,19 +69,21 @@ function getFinancialAccountId() {
 // at STRIPE_API_VERSION (it's what the Dashboard sends), so it's added through this type.
 type CardCreateParamsV2 = Stripe.Issuing.CardCreateParams & { financial_account_v2: string };
 
-async function issueCard(item: Product): Promise<CardRecord> {
+async function issueCard(product: Product, quantity: number): Promise<CardRecord> {
   const financialAccountId = getFinancialAccountId();
   const cardholder = await findCardholder();
+  const amountCents = product.priceCents * quantity;
   const params: CardCreateParamsV2 = {
     cardholder: cardholder.id,
     currency: "usd",
     type: "virtual",
     status: "active",
     financial_account_v2: financialAccountId,
+    // Amount lock: Stripe itself declines any authorization above the order total.
     spending_controls: {
-      spending_limits: [{ amount: item.priceCents, interval: "per_authorization" }],
+      spending_limits: [{ amount: amountCents, interval: "per_authorization" }],
     },
-    metadata: { item: item.id },
+    metadata: { product: product.id, merchant: product.merchantId, quantity: String(quantity) },
   };
   const created = await getStripe().issuing.cards.create(params);
 
@@ -88,9 +93,11 @@ async function issueCard(item: Product): Promise<CardRecord> {
 
   const record: CardRecord = {
     cardId: card.id,
-    itemId: item.id,
-    merchant: item.merchant,
-    priceCents: item.priceCents,
+    productId: product.id,
+    quantity,
+    merchantId: product.merchantId,
+    merchant: product.merchant,
+    amountCents,
     last4: card.last4,
     brand: card.brand,
     cardholderName: cardholder.name,
@@ -118,20 +125,23 @@ const cancelCard = (cardId: string) => getStripe().issuing.cards.update(cardId, 
 const safeErrorMessage = (error: unknown) =>
   error instanceof Stripe.errors.StripeError || error instanceof CardFlowError ? error.message : "checkout failed";
 
-// Called by the agent tool. Returns only last4, brand, and the outcome.
-export async function buyWithOneTimeCard(itemId: unknown) {
-  const item = typeof itemId === "string" ? findProduct(itemId) : undefined;
-  if (!item) return { ok: false, error: `Unknown product id: ${String(itemId)}` };
-  if (item.method !== "card") return { ok: false, error: `${item.name} cannot be bought with a card.` };
+/**
+ * Issues a one-time card locked to this order's total and merchant, pays at the
+ * merchant's checkout with it, and cancels it. Returns only last4, brand, and the outcome.
+ * The caller (tools.ts) is responsible for the policy check.
+ */
+export async function buyWithOneTimeCard(product: Product, quantity: number) {
+  if (product.method !== "card") return { ok: false, error: `${product.name} cannot be bought with a card.` };
+  const totalCents = product.priceCents * quantity;
   const balanceCents = await getOnchainUsdcCents();
-  if (item.priceCents > balanceCents) {
-    return { ok: false, error: `Insufficient balance: ${formatUsd(balanceCents)} available, ${formatUsd(item.priceCents)} needed.` };
+  if (totalCents > balanceCents) {
+    return { ok: false, error: `Insufficient balance: ${formatUsd(balanceCents)} available, ${formatUsd(totalCents)} needed.` };
   }
 
   let record: CardRecord | undefined;
   try {
-    record = await issueCard(item);
-    await fillCheckout(`${STORE_URL}${item.path}`, {
+    record = await issueCard(product, quantity);
+    await fillCheckout(checkoutUrl(product, quantity), {
       name: record.cardholderName,
       number: record.number,
       expiry: record.expiry,
@@ -151,47 +161,63 @@ export async function buyWithOneTimeCard(itemId: unknown) {
     ok: record.outcome === "approved",
     last4: record.last4,
     brand: record.brand,
+    lockedTo: { merchant: record.merchant, amount: formatUsd(record.amountCents) },
     outcome: record.outcome === "pending" ? "error" : record.outcome,
     ...(record.declineReason ? { declineReason: record.declineReason } : {}),
   };
 }
 
-type CheckoutInput = { number: string; /** MM/YY */ expiry: string; cvc: string; productId: string };
+/** Why a charge breaks a card's lock, or undefined if it is allowed. */
+export function cardLockViolation(lock: CardLock, charge: { merchantId: string; amountCents: number }) {
+  if (charge.merchantId !== lock.merchantId) return "merchant_not_allowed";
+  if (charge.amountCents !== lock.amountCents) return "amount_not_allowed";
+  return undefined;
+}
+
+type CheckoutInput = { number: string; /** MM/YY */ expiry: string; cvc: string; productId: string; quantity: number };
 
 // Called by a merchant's checkout route with the submitted card fields.
-export async function chargeAtCheckout({ number, expiry, cvc, productId }: CheckoutInput) {
+export async function chargeAtCheckout({ number, expiry, cvc, productId, quantity }: CheckoutInput) {
   const cardId = cardIdsByNumber.get(number.replace(/\s/g, ""));
   const record = cardId ? cardsById.get(cardId) : undefined;
-  const item = findProduct(productId);
-  if (!record || !item || record.itemId !== item.id) {
+  const product = findProduct(productId);
+  if (!record || !product) {
     return { approved: false, reason: "card_not_recognized" };
   }
-  if (record.expiry !== expiry.trim() || record.cvc !== cvc.trim()) {
+  const decline = (reason: string) => {
     record.outcome = "declined";
-    record.declineReason = "verification_failed";
-    return { approved: false, reason: record.declineReason };
-  }
+    record.declineReason = reason;
+    return { approved: false, reason };
+  };
+  if (record.expiry !== expiry.trim() || record.cvc !== cvc.trim()) return decline("verification_failed");
+
+  // Merchant lock. Stripe's card controls can cap the amount but cannot name one merchant,
+  // so this check stands in for a real-time authorization webhook, which is where a
+  // production issuer would compare the merchant on the authorization with the card's lock.
+  const amountCents = product.priceCents * quantity;
+  const violation = cardLockViolation(record, { merchantId: product.merchantId, amountCents });
+  if (violation) return decline(violation);
 
   // This stands in for the card network: Stripe test-mode Issuing cards only work inside
-  // this Stripe account, so the store charges the card with Stripe's test-helper
+  // this Stripe account, so the merchant charges the card with Stripe's test-helper
   // authorization API instead of a real payment processor.
   const authorization = await getStripe().testHelpers.issuing.authorizations.create({
     card: record.cardId,
-    amount: item.priceCents,
+    amount: amountCents,
     currency: "usd",
-    merchant_data: { name: item.merchant },
+    merchant_data: { name: product.merchant },
   });
-  if (!authorization.approved) {
-    record.outcome = "declined";
-    record.declineReason = authorization.request_history.at(-1)?.reason ?? "declined";
-    return { approved: false, reason: record.declineReason };
-  }
+  if (!authorization.approved) return decline(authorization.request_history.at(-1)?.reason ?? "declined");
   await getStripe().testHelpers.issuing.authorizations.capture(authorization.id);
   await cancelCard(record.cardId);
 
   // The USDC funding of this card is simulated: Stripe charges its own test-mode balance,
   // and no USDC moves on-chain, so the on-chain balance doesn't drop for card purchases.
-  recordPurchase({ item: item.name, amount: formatUsd(item.priceCents), method: "One-time card" });
+  recordPurchase({
+    item: quantity > 1 ? `${quantity} x ${product.name}` : product.name,
+    amount: formatUsd(amountCents),
+    method: "One-time card",
+  });
   record.outcome = "approved";
-  return { approved: true, item: item.name, amount: formatUsd(item.priceCents) };
+  return { approved: true, item: product.name, amount: formatUsd(amountCents) };
 }

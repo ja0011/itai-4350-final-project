@@ -59,6 +59,10 @@ export const PRODUCTS: Product[] = MERCHANTS.flatMap((merchant) =>
 const productsById = new Map(PRODUCTS.map((product) => [product.id, product]));
 if (productsById.size !== PRODUCTS.length) throw new Error("Duplicate product id in merchants.ts");
 
+/** Full URL of a card product's checkout page for `quantity` units. */
+export const checkoutUrl = (product: Product, quantity = 1) =>
+  `${STORE_URL}${product.path}${quantity > 1 ? `${product.path.includes("?") ? "&" : "?"}qty=${quantity}` : ""}`;
+
 export const findProduct = (id: string) => productsById.get(id);
 
 export const productsOf = (merchantId: string) =>
@@ -67,7 +71,7 @@ export const productsOf = (merchantId: string) =>
 /** Dollars with two decimals, e.g. 100 -> "$1.00". */
 export const formatUsd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-/** Shape used by GET /api/wallet, /api/chat, and list_items. */
+/** Every product, for display. */
 export const listCatalog = () =>
   PRODUCTS.map(({ id, name, merchant, category, priceCents, method }) => ({
     id,
@@ -77,7 +81,3 @@ export const listCatalog = () =>
     price: formatUsd(priceCents),
     method,
   }));
-
-// Caps on the buyer wallet's x402 spending, enforced by the CDP client in wallet.ts.
-export const SPEND_PER_PAYMENT_CENTS = 500;
-export const SPEND_PER_SESSION_CENTS = 2000;

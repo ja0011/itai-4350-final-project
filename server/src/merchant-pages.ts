@@ -197,21 +197,37 @@ function cardFields(c: Checkout): Field[] {
   return [...gift, ...core, ...promo];
 }
 
+const orderSummary = (product: Product, quantity: number) =>
+  `<p>Order: <strong>${escapeHtml(product.name)}</strong>${quantity > 1 ? `<br>Quantity: <strong>${quantity}</strong>` : ""}` +
+  `<br>Total: <strong>${formatUsd(product.priceCents * quantity)}</strong></p>`;
+
+/** Units being bought: a whole number from 1 to 20, or 1 if missing or invalid. */
+function parseQuantity(raw: unknown) {
+  const quantity = typeof raw === "string" && /^\d{1,2}$/.test(raw) ? Number(raw) : 1;
+  return quantity >= 1 && quantity <= 20 ? quantity : 1;
+}
+
 const hidden = (name: string, value: string) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`;
 
 /** The payment page. `carried` holds contact values already collected on step 1. */
-function paymentPage(merchant: Merchant & { method: "card" }, product: Product, carried: Record<string, string> = {}) {
+function paymentPage(
+  merchant: Merchant & { method: "card" },
+  product: Product,
+  quantity: number,
+  carried: Record<string, string> = {},
+) {
   const c = merchant.checkout;
   const fields = [...(c.steps === 1 ? contactFields(c) : []), ...cardFields(c)];
   const rows = fields.map((f) => renderField(c, f));
   if (c.decoy === "promo") rows.push({ label: "", control: `<button type="button" class="plain">Apply</button>` });
-  const summary = `<p>Order: <strong>${escapeHtml(product.name)}</strong><br>Total: <strong>${formatUsd(product.priceCents)}</strong></p>`;
+  const summary = orderSummary(product, quantity);
   return page(
     `${merchant.name} - Checkout`,
     `<h1>${escapeHtml(merchant.name)}</h1>
 <p class="muted">Checkout${c.steps === 2 ? ", step 2 of 2: payment" : ""}</p>
 <form method="post" action="/m/${merchant.id}/${c.action}">
 ${hidden(c.productField, product.slug)}
+${hidden("qty", String(quantity))}
 ${Object.entries(carried).map(([name, value]) => hidden(name, value)).join("\n")}
 ${renderRows(c, rows, summary)}
 ${submitButton(c.submit)}
@@ -220,15 +236,16 @@ ${submitButton(c.submit)}
 }
 
 /** Step 1 of a two-step checkout: contact details only. */
-function contactPage(merchant: Merchant & { method: "card" }, product: Product) {
+function contactPage(merchant: Merchant & { method: "card" }, product: Product, quantity: number) {
   const c = merchant.checkout;
   const rows = contactFields(c).map((f) => renderField(c, f));
-  const summary = `<p>Order: <strong>${escapeHtml(product.name)}</strong><br>Total: <strong>${formatUsd(product.priceCents)}</strong></p>`;
+  const summary = orderSummary(product, quantity);
   return page(
     `${merchant.name} - Checkout`,
     `<h1>${escapeHtml(merchant.name)}</h1>
 <p class="muted">Checkout, step 1 of 2: your details</p>
 <form method="post" action="/m/${merchant.id}/contact/${product.slug}">
+${hidden("qty", String(quantity))}
 ${renderRows(c, rows, summary)}
 <button type="submit">Continue</button>
 </form>`,
@@ -380,21 +397,24 @@ function cardCheckoutTarget(merchantId: string, slug: unknown, route: Checkout["
   return product ? { merchant, product } : undefined;
 }
 
-function sendCheckout(res: Response, target: ReturnType<typeof cardCheckoutTarget>) {
+function sendCheckout(res: Response, target: ReturnType<typeof cardCheckoutTarget>, qty: unknown) {
   if (!target) return void notFound(res);
   const { merchant, product } = target;
-  res.send(merchant.checkout.steps === 2 ? contactPage(merchant, product) : paymentPage(merchant, product));
+  const quantity = parseQuantity(qty);
+  res.send(
+    merchant.checkout.steps === 2 ? contactPage(merchant, product, quantity) : paymentPage(merchant, product, quantity),
+  );
 }
 
-// The three checkout URL shapes. A merchant only answers on its own shape.
+// The three checkout URL shapes. A merchant only answers on its own shape. ?qty=N buys N units.
 merchantRouter.get("/m/:merchantId/checkout", (req, res) => {
-  sendCheckout(res, cardCheckoutTarget(req.params.merchantId, req.query.item, "query"));
+  sendCheckout(res, cardCheckoutTarget(req.params.merchantId, req.query.item, "query"), req.query.qty);
 });
 merchantRouter.get("/m/:merchantId/buy/:slug", (req, res) => {
-  sendCheckout(res, cardCheckoutTarget(req.params.merchantId, req.params.slug, "path"));
+  sendCheckout(res, cardCheckoutTarget(req.params.merchantId, req.params.slug, "path"), req.query.qty);
 });
 merchantRouter.get("/m/:merchantId/cart/:slug/payment", (req, res) => {
-  sendCheckout(res, cardCheckoutTarget(req.params.merchantId, req.params.slug, "cart"));
+  sendCheckout(res, cardCheckoutTarget(req.params.merchantId, req.params.slug, "cart"), req.query.qty);
 });
 
 // Step 1 of a two-step checkout posts here and gets the payment page back.
@@ -406,7 +426,7 @@ merchantRouter.post("/m/:merchantId/contact/:slug", (req, res) => {
   for (const { name } of contactFields(merchant.checkout)) {
     if (typeof req.body?.[name] === "string") carried[name] = req.body[name];
   }
-  res.send(paymentPage(merchant, product, carried));
+  res.send(paymentPage(merchant, product, parseQuantity(req.body?.qty), carried));
 });
 
 merchantRouter.post("/m/:merchantId/:action", async (req, res) => {
@@ -428,7 +448,8 @@ merchantRouter.post("/m/:merchantId/:action", async (req, res) => {
   }
 
   try {
-    const result = await chargeAtCheckout({ ...parsed, productId: product.id });
+    const quantity = parseQuantity(req.body?.qty);
+    const result = await chargeAtCheckout({ ...parsed, productId: product.id, quantity });
     if (!result.approved) {
       res.status(402).send(
         resultPage(
@@ -440,13 +461,13 @@ merchantRouter.post("/m/:merchantId/:action", async (req, res) => {
       );
       return;
     }
-    const order = recordOrder(product);
+    const order = recordOrder(product, quantity);
     res.send(
       resultPage(
         merchant,
         "approved",
         "Payment successful",
-        `Thanks, ${escapeHtml(parsed.name)}! Your order for <strong>${escapeHtml(product.name)}</strong> (${formatUsd(product.priceCents)}) is confirmed. Order <code>${order.orderId}</code>.`,
+        `Thanks, ${escapeHtml(parsed.name)}! Your order for <strong>${quantity > 1 ? `${quantity} x ` : ""}${escapeHtml(product.name)}</strong> (${formatUsd(product.priceCents * quantity)}) is confirmed. Order <code>${order.orderId}</code>.`,
       ),
     );
   } catch (error) {

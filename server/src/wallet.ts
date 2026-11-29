@@ -4,7 +4,8 @@ import { CdpX402Client } from "@coinbase/cdp-sdk/x402";
 import { wrapFetchWithPayment } from "@x402/fetch";
 import { createPublicClient, erc20Abi, http } from "viem";
 import { baseSepolia } from "viem/chains";
-import { SPEND_PER_PAYMENT_CENTS, SPEND_PER_SESSION_CENTS, formatUsd } from "./catalog.js";
+import { formatUsd } from "./catalog.js";
+import { POLICY } from "./policy.js";
 
 // USDC on Base Sepolia has 6 decimals, so $0.01 = 10_000 atomic units.
 const USDC_BASE_SEPOLIA = "0x036cbd53842c5426634e7929541ec2318f3dcf7e";
@@ -28,13 +29,16 @@ export function recordPurchase(purchase: Purchase) {
   purchases.push(purchase);
 }
 
-// Without a maxCumulativeSpendWindow, the cumulative cap covers the client's whole
-// lifetime, i.e. one store-server session.
+// A second line of defense under the policy engine: the wallet client itself refuses an
+// x402 payment above the per-payment cap, any network but Base Sepolia, and any spending
+// past WALLET_LIFETIME_CAP_CENTS for the life of this process. The per-session cap is
+// enforced per agent run by policy.ts.
+export const WALLET_LIFETIME_CAP_CENTS = 5000;
 const x402Client = new CdpX402Client({
   environment: "development",
   spendControls: {
-    maxAmountPerPayment: { atomic: BigInt(SPEND_PER_PAYMENT_CENTS) * ATOMIC_PER_CENT, asset: USDC_BASE_SEPOLIA },
-    maxCumulativeSpend: { atomic: BigInt(SPEND_PER_SESSION_CENTS) * ATOMIC_PER_CENT, asset: USDC_BASE_SEPOLIA },
+    maxAmountPerPayment: { atomic: BigInt(POLICY.perPaymentCents.x402) * ATOMIC_PER_CENT, asset: USDC_BASE_SEPOLIA },
+    maxCumulativeSpend: { atomic: BigInt(WALLET_LIFETIME_CAP_CENTS) * ATOMIC_PER_CENT, asset: USDC_BASE_SEPOLIA },
     allowedNetworks: ["eip155:84532"],
   },
 });

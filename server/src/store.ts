@@ -6,8 +6,9 @@ import express, { type RequestHandler } from "express";
 import { createX402Server } from "@coinbase/cdp-sdk/x402";
 import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { runAgent } from "./agent.js";
-import { PRODUCTS, SPEND_PER_PAYMENT_CENTS, SPEND_PER_SESSION_CENTS, formatUsd } from "./catalog.js";
+import { PRODUCTS, formatUsd } from "./catalog.js";
 import { merchantRouter } from "./merchant-pages.js";
+import { policyLimits } from "./tools.js";
 import { getBalanceFields, getBuyerAddress, getPurchases } from "./wallet.js";
 
 const PORT = 3000;
@@ -59,10 +60,7 @@ app.get("/api/wallet", async (_req, res) => {
       ...balanceFields,
       walletAddress,
       purchases: getPurchases(),
-      limits: {
-        perPaymentText: formatUsd(SPEND_PER_PAYMENT_CENTS),
-        perSessionText: formatUsd(SPEND_PER_SESSION_CENTS),
-      },
+      limits: policyLimits(),
     });
 });
 
