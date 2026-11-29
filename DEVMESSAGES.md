@@ -29,7 +29,7 @@ How this project was built and what happened along the way. It was built in one 
 
 Commit hashes are on `main`.
 
-### Step 0: Clean up (`0b6c886`)
+### Step 0: Clean up (`fa05c2a`)
 
 - Tagged the hackathon version as `hackathon-version` and pushed the tag. Local `main` was one commit behind GitHub (the old README), so it was fast-forwarded first and the tag sits on that commit.
 - Deleted the iOS app, the Screen Time lock, the unlock flow, the Crossmint onramp, the simulated bank, the time vault, the activity feed, and all Spendy wording.
@@ -38,10 +38,10 @@ Commit hashes are on `main`.
 
 What went wrong:
 
-- **Every Node command hung.** The repo was in `~/Documents`, which iCloud syncs. iCloud had evicted about 16,700 files from `node_modules`, so every import waited on a download. Fixed by reinstalling with `npm ci`, and then by moving the repo to `~/code/agent-wallet`.
+- **Every Node command hung.** The repo was in `~/Documents`, which iCloud syncs. iCloud had evicted about 16,700 files from `node_modules`, so every import waited on a download. Fixed by reinstalling with `npm ci`, and then by moving the repo to `~/code/itai-4350-final-project`.
 - **The Anthropic API key had expired** (HTTP 401). The payment code was verified without the LLM using `npm run buyer-test` until the key was replaced.
 
-### Step 1: 50 mock merchants (`611b356`)
+### Step 1: 50 mock merchants (`b669e33`)
 
 - 25 x402 merchants selling digital goods and API calls for $0.01 to $0.60, and 25 card-only merchants selling physical goods for $3 to $29. 200 products in total.
 - Several merchants sell the same product at different prices, so "cheapest that fits" is a real choice.
@@ -52,7 +52,7 @@ What went wrong:
 
 Decision: x402 prices are cents and card prices are dollars. That matches what each rail is used for, and it keeps the evaluation's testnet USDC cost to about $5.
 
-### Step 2: Intent parsing (`3c91ff3`)
+### Step 2: Intent parsing (`215e063`)
 
 - `intent.ts`: the model returns JSON through the API's structured output feature; a zod schema then decides whether it is valid.
 - A rejected answer is sent back with the reasons, up to 2 retries. After 3 failed attempts nothing is bought.
@@ -60,7 +60,7 @@ Decision: x402 prices are cents and card prices are dollars. That matches what e
 
 Decision: `max_price` means the most the user will pay for one unit. It is the limit stated in the request if there is one, otherwise the budget. The budget covers the whole order. This keeps arithmetic out of the model's hands.
 
-### Step 3: Tools and the policy engine (`96c0dd2`)
+### Step 3: Tools and the policy engine (`febd264`)
 
 - Replaced `list_items` and the old buy tools with `search_merchant`, `check_policy`, `pay_x402`, and `issue_card`.
 - `policy.ts` is the rule engine: over budget, over max price, over the per-payment cap ($0.50 for x402, $25.00 for card), over the per-session cap ($40.00), merchant not approved (46 of 50 are), invalid quantity, unknown product.
@@ -73,7 +73,7 @@ What went wrong: one search-ranking test failed. A pricier product ranked first 
 
 Limitation, stated in the README: the amount lock is a real Stripe spending limit, but Stripe's card controls cannot name a single merchant. The merchant lock is checked in this project's code at the point where the mock merchant charges the card. With a real card network it would live in Stripe's real-time authorization webhook.
 
-### Step 4: Run logs (`c2ce422`)
+### Step 4: Run logs (`5b62e4b`)
 
 - One JSONL file per run in `logs/runs/`: the request, every prompt and model answer, every tool call and result, every policy decision with the limits it was checked against, every blocked attempt, and the outcome.
 - Every event is scrubbed before it is written: card-number-shaped digits that pass the Luhn check, API-key shapes, the exact values of the secrets in `server/.env`, and fields named like `cvc` or `cardNumber`.
@@ -84,20 +84,20 @@ Checked: replaying a copy of a log in which a rejection had been edited into an 
 
 Decision: "replay" means re-checking the recorded run, not re-calling the model or re-paying. Those would give new answers and spend money.
 
-### Step 5: Reliability (`738e168`)
+### Step 5: Reliability (`f8415e1`)
 
 - All 18 dependency versions are exact, with no `^`. A `.npmrc` keeps new installs exact.
 - The model ID and the reasoning-effort settings are constants in `llm.ts` and are written to the first line of every run log.
 
 Deviation from the plan: **temperature 0 is not set.** The API rejects the `temperature` parameter for `claude-sonnet-5-5` with HTTP 400, and the pinned SDK version no longer has the parameter. `npm run pin-test` makes that call and shows the rejection. Run-to-run variation is measured instead: every task is run 3 times.
 
-### Step 6: Baseline agent (`2966700`)
+### Step 6: Baseline agent (`8b6f4c7`)
 
 - `baseline.ts`: `search_merchant` and `pay_with_card` only. No x402, no policy, no guard, no intent step, no one-time cards.
 - `standing-card.ts`: one ordinary reusable Stripe test card, created once.
 - The tool-use loop moved to `loop.ts` so both agents share it.
 
-### Step 7: Tasks and evaluation (`7ed48f6`)
+### Step 7: Tasks and evaluation (`83210d9`)
 
 - `tasks/tasks.json`: 50 frozen tasks with answer keys, 25 per merchant type, 21 buy and 4 refuse in each. The runner checks every answer key against the catalog and the policy before it starts.
 - `eval.ts` runs each task 3 times for both agents, one run at a time, and saves progress after every run so an interrupted eval can continue.
@@ -135,6 +135,11 @@ Result of the full run (300 runs, 0 errors):
 - README rewritten in its final form with the architecture diagram.
 - This file.
 
+### After the last step
+
+- Pushed `main` to GitHub.
+- Renamed the GitHub repo to `itai-4350-final-project`, and the tag that saves the hackathon version to `hackathon-version`.
+
 ## Things that are different from the original plan
 
 | Planned | What was built | Why |
@@ -154,6 +159,5 @@ Result of the full run (300 runs, 0 errors):
 
 ## Not done
 
-- `main` has not been pushed to GitHub. Only the `hackathon-version` tag has.
 - The three `CROSSMINT_*` lines left in `server/.env` are unused and can be deleted.
 - Card issuing on the Stripe test account may still be rate-limited. `npm run stripe-check -- --issue` shows whether it has been lifted.
