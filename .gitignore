@@ -65,9 +65,6 @@ web_modules/
 # Yarn Integrity file
 .yarn-integrity
 
-# Simulated bank and activity (server)
-server/.data/
-
 # dotenv environment variable files
 .env
 .env.*
@@ -151,7 +148,5 @@ vite.config.ts.timestamp-*
 # Turbo Repo
 .turbo
 
-# Xcode
-xcuserdata/
-DerivedData/
+# macOS
 .DS_Store

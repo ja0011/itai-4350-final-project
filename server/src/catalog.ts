@@ -53,7 +53,7 @@ export const ITEMS: Item[] = [
   },
 ];
 
-/** Shape used by the store page, GET /api/wallet, /api/chat, and list_items. */
+/** Shape used by GET /api/wallet, /api/chat, and list_items. */
 export const listCatalog = () =>
   ITEMS.map(({ id, name, merchant, priceCents, method }) => ({
     id,
@@ -70,21 +70,6 @@ export const findItem = (id: string) => ITEMS.find((item) => item.id === id);
 /** Dollars with two decimals, e.g. 100 -> "$1.00". */
 export const formatUsd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-/** USD amount string for a Crossmint exact-in order, e.g. 100 -> "1.00". */
-export const usdAmount = (cents: number) => (cents / 100).toFixed(2);
-
-// x402-protected fee the server pays to itself when the iOS app asks to unlock.
-// Not in ITEMS, so it isn't shown in the store or offered to the agent.
-// One price: the x402 route, the Crossmint card order, and unlockPriceText all derive from this.
-export const UNLOCK_PRICE_CENTS = 100;
-export const unlockPriceText = formatUsd(UNLOCK_PRICE_CENTS);
-export const unlockAmountUsd = usdAmount(UNLOCK_PRICE_CENTS);
-export const UNLOCK_FEE = {
-  name: "Unlock fee",
-  priceCents: UNLOCK_PRICE_CENTS,
-  path: "/api/unlock-fee",
-};
-
-// Caps on the buyer wallet's x402 spending. One place for the agent and the unlock.
+// Caps on the buyer wallet's x402 spending, enforced by the CDP client in wallet.ts.
 export const SPEND_PER_PAYMENT_CENTS = 500;
 export const SPEND_PER_SESSION_CENTS = 2000;

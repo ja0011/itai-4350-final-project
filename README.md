@@ -1,34 +1,84 @@
-# agent-wallet
+# x402 Shopping Agent
 
-# Spendy
+Final project for ITAI-4350.
 
-Spendy locks the apps you can't put down. To open one, you pay. The money funds an AI agent that shops for you.
+An LLM shopping agent that pays with [x402](https://www.x402.org/) (testnet USDC on Base Sepolia) when a merchant supports it, and falls back to a one-time Stripe Issuing test card when it doesn't. The budget is enforced in code, not in the prompt. The agent is evaluated on 50 fixed tasks against a baseline agent that can only fill in a card form.
 
-Built solo at a hackathon. Everything runs in test mode on Base Sepolia.
+Everything runs on testnet and in Stripe test mode. No real money moves.
 
-## How it works
+> This repo started as a hackathon project. That version is saved at the `hackathon-version` tag.
 
-1. **Lock.** The iOS app uses Apple's Screen Time (FamilyControls, ManagedSettings) to shield chosen apps. A DeviceActivity extension re-locks them when the unlock window ends.
-2. **Unlock.** You pay by card in Crossmint's checkout, which delivers USDC to a Coinbase CDP wallet. The wallet then pays the unlock over x402, and the apps open for 15 minutes.
-3. **Shop.** A Claude agent (Anthropic API) buys from merchants. It pays with x402 where a merchant supports it, and with a one-time Stripe Issuing virtual card, capped at the price and cancelled after one use, where it doesn't. Spend limits are enforced in code, and Claude never sees card numbers or keys.
+## What the LLM does and what code does
 
-## What's real and what's simulated
+| The LLM (Claude)                                   | Code                                     |
+| -------------------------------------------------- | ---------------------------------------- |
+| Parses the request into a structured order         | Enforces the budget and spend caps       |
+| Chooses which tools to call                        | Moves the money (x402, one-time card)    |
+| Picks the best product under budget                | Logs everything                          |
+| Chooses the payment path                           | Keeps card numbers and keys from the LLM |
 
-Real, in test mode: x402 payments on Base Sepolia, the on-chain USDC balance, the Crossmint card purchase, Stripe card creation and decline, the Screen Time lock.
+## Status
 
-Simulated and labeled in the app: the bank balance, the two-week time vault, and funding the card from USDC.
+The project is being built in steps. This table is updated as each one lands.
 
-## Stack
+| Step | What                                                              | State |
+| ---- | ----------------------------------------------------------------- | ----- |
+| 0    | Clean up the hackathon code                                       | Done  |
+| 1    | 50 mock merchants (25 x402, 25 card-only)                         | To do |
+| 2    | Intent parsing into `{item, max_price, quantity}`, checked by zod | To do |
+| 3    | Tools: `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | To do |
+| 4    | JSONL run logs                                                    | To do |
+| 5    | Pinned model, temperature 0, pinned SDK versions                  | To do |
+| 6    | Baseline agent (card form only)                                   | To do |
+| 7    | 50 tasks and the evaluation runner                                | To do |
+| 8    | Full docs and architecture diagram                                | To do |
 
-SwiftUI, TypeScript, Node, Express, Coinbase CDP SDK and x402, Crossmint onramp, Stripe Issuing, Anthropic API, Playwright, viem.
+What works today: a mock store with two x402 items and two card-only items, and a Claude tool-use agent that buys from it. x402 items are paid in USDC from a Coinbase CDP wallet, with per-payment ($5.00) and per-session ($20.00) caps enforced by the wallet client. Card-only items are paid with a one-time Stripe Issuing card that is capped at the item price, typed into the checkout form by a Playwright bot, and cancelled after use. The LLM only ever sees the card's last 4 digits.
 
-## Run it
+## Setup
 
-Needs Node 24, Xcode, and an iPhone (Screen Time doesn't work in the simulator). Copy `server/.env.example` to `server/.env` and add your own keys: CDP, Crossmint (staging), Stripe (test), Anthropic.
+Needs Node 24.
 
     cd server
     npm install
     npx playwright install chromium
-    npm run store
+    cp .env.example .env
 
-Expose it with `cloudflared tunnel --url http://localhost:3000`, put the address in `ios/Agentwallet/Agentwallet/Config.swift`, and run the app on your iPhone from Xcode.
+Then fill in `server/.env`:
+
+| Variable                      | What it is                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `CDP_API_KEY_ID`              | Coinbase Developer Platform API key id                                     |
+| `CDP_API_KEY_SECRET`          | Coinbase Developer Platform API key secret                                 |
+| `CDP_WALLET_SECRET`           | CDP wallet secret, used to sign x402 payments                              |
+| `ANTHROPIC_API_KEY`           | Anthropic API key for the agent                                            |
+| `STRIPE_SECRET_KEY`           | Stripe **test-mode** secret key (`sk_test_...`). Live keys are refused.    |
+| `STRIPE_FINANCIAL_ACCOUNT_ID` | Stripe test financial account (`fa_test_...`) that funds the one-time cards |
+| `STRIPE_CARDHOLDER_ID`        | Optional. Issuing cardholder to use. Defaults to the first active one.     |
+
+The buyer wallet needs testnet USDC on Base Sepolia. `npm run store` logs nothing secret, and `GET /api/wallet` returns the wallet address to fund from the [CDP faucet](https://portal.cdp.coinbase.com/products/faucet).
+
+## Run it
+
+All commands run from `server/`.
+
+| Command                              | What it does                                             |
+| ------------------------------------ | -------------------------------------------------------- |
+| `npm run store`                      | Starts the mock store and the agent API on port 3000     |
+| `npm run agent -- "Buy the day pass"` | Sends one request to the agent and prints the reply      |
+| `npm run buyer-test`                 | Pays for one x402 item directly, without the LLM         |
+| `npm run typecheck`                  | Type-checks the server                                   |
+
+Start the store in one terminal, then run the agent in another.
+
+## Code map
+
+| File                         | What it does                                                      |
+| ---------------------------- | ----------------------------------------------------------------- |
+| `server/src/store.ts`        | Express server: x402-protected item routes, card checkout, agent API |
+| `server/src/agent.ts`        | Claude tool-use loop                                              |
+| `server/src/wallet.ts`       | x402 buyer client with spend caps, on-chain USDC balance          |
+| `server/src/one-time-card.ts` | Issues, charges, and cancels one-time Stripe Issuing cards        |
+| `server/src/checkout-bot.ts` | Playwright bot that fills in the card checkout form               |
+| `server/src/catalog.ts`      | Items, prices, and spend caps                                     |
+| `server/src/env.ts`          | Loads `server/.env`                                               |

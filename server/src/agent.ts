@@ -10,16 +10,12 @@ import {
   findItem,
   formatUsd,
   listCatalog,
-  unlockPriceText,
 } from "./catalog.js";
 import { buyWithOneTimeCard } from "./one-time-card.js";
 import {
   fetchWithPayment,
   getBalance,
-  getActivity,
   getBalanceFields,
-  getBank,
-  getHeld,
   getOnchainUsdcCents,
   getPurchases,
   invalidateBalanceCache,
@@ -97,7 +93,7 @@ async function buyWithX402(itemId: unknown) {
     const content = await response.json();
     // The payment moved real USDC, so the on-chain balance drops by itself.
     invalidateBalanceCache();
-    recordPurchase({ item: item.name, amount: formatUsd(item.priceCents), method: "x402" }, item.priceCents);
+    recordPurchase({ item: item.name, amount: formatUsd(item.priceCents), method: "x402" });
     return { ok: true, item: item.name, paid: formatUsd(item.priceCents), content };
   } catch (error) {
     if (error instanceof SpendControlError) {
@@ -140,10 +136,6 @@ export async function runAgent(message: string) {
         "USDC left. For a card item, say the store only takes cards so you made a one-time card capped " +
         "at the price that cannot be used again, and that the USDC balance is unchanged because the " +
         "card draws on its own funds. All replies are plain text: no markdown and no asterisks. " +
-        `If the user asks what Spendy is, answer in two or three sentences: Spendy locks the apps ` +
-        `you cannot put down; unlocking costs ${unlockPriceText} paid in USDC over x402; and the ` +
-        "agent spends the rest of the wallet for you, paying with x402 where a store supports it " +
-        "and a one-time card where it does not. " +
         "If the user asks to show saved items, list every catalog item as one line of " +
         "'merchant, name, price' with no payment method, then one last line inviting them to say which one to buy. " +
         `The merchants sell: ${ITEMS.map((item) => `${item.merchant}: ${item.name} (${formatUsd(item.priceCents)}, paid by ${item.method})`).join("; ")}. ` +
@@ -161,11 +153,8 @@ export async function runAgent(message: string) {
       return {
         reply,
         ...(await getBalanceFields()),
-        held: getHeld(),
         purchases: getPurchases(),
         items: listCatalog(),
-        bank: getBank(),
-        activity: getActivity(),
       };
     }
 
@@ -186,10 +175,7 @@ export async function runAgent(message: string) {
   return {
     reply: "Stopped: the agent used too many steps without finishing.",
     ...(await getBalanceFields()),
-    held: getHeld(),
     purchases: getPurchases(),
     items: listCatalog(),
-    bank: getBank(),
-    activity: getActivity(),
   };
 }

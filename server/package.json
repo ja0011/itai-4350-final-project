@@ -1,13 +1,13 @@
 {
-  "name": "server",
+  "name": "x402-shopping-agent",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "buyer-test": "tsx src/buyer-test.ts",
     "store": "tsx src/store.ts",
-    "agent-test": "tsx src/agent-test.ts"
+    "agent": "tsx src/agent-test.ts",
+    "buyer-test": "tsx src/buyer-test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",

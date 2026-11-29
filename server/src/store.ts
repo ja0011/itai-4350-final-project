@@ -1,4 +1,4 @@
-// Fake store with one x402-protected API route, based on Coinbase's seller quickstart:
+// Mock store with x402-protected API routes and a card checkout form, based on Coinbase's seller quickstart:
 // https://docs.cdp.coinbase.com/x402/seller/quickstart
 import "./env.js";
 import express, { type RequestHandler } from "express";
@@ -9,25 +9,12 @@ import {
   ITEMS,
   SPEND_PER_PAYMENT_CENTS,
   SPEND_PER_SESSION_CENTS,
-  UNLOCK_FEE,
   findItem,
   formatUsd,
   listCatalog,
-  unlockPriceText,
 } from "./catalog.js";
 import { chargeAtCheckout, retryLastCard } from "./one-time-card.js";
-import { CrossmintError, onrampRouter } from "./onramp.js";
-import { startUnlock, unlock } from "./unlock.js";
-import {
-  getActivity,
-  getBalanceFields,
-  getBank,
-  getBuyerAddress,
-  getHeld,
-  getPurchases,
-  getVault,
-  resetBank,
-} from "./wallet.js";
+import { getBalanceFields, getBuyerAddress, getPurchases } from "./wallet.js";
 
 const PORT = 3000;
 const BASE_SEPOLIA = "eip155:84532";
@@ -40,19 +27,12 @@ const startupLog = (step: string) => console.log(`[startup] ${new Date().toISOSt
 // Reaching this line means every import finished. None of them make a network call.
 startupLog("imports finished");
 
-const x402Routes = {
-  ...Object.fromEntries(
-    ITEMS.filter((item) => item.method === "x402").map((item) => [
-      `GET ${item.path}`,
-      { price: formatUsd(item.priceCents), networks: [BASE_SEPOLIA], description: item.name },
-    ]),
-  ),
-  [`GET ${UNLOCK_FEE.path}`]: {
-    price: formatUsd(UNLOCK_FEE.priceCents),
-    networks: [BASE_SEPOLIA],
-    description: UNLOCK_FEE.name,
-  },
-};
+const x402Routes = Object.fromEntries(
+  ITEMS.filter((item) => item.method === "x402").map((item) => [
+    `GET ${item.path}`,
+    { price: formatUsd(item.priceCents), networks: [BASE_SEPOLIA], description: item.name },
+  ]),
+);
 
 // Set once createX402Server succeeds. Until then the protected routes answer 503.
 let x402Ready: RequestHandler | undefined;
@@ -143,42 +123,6 @@ app.get(dayPass.path, (_req, res) => {
   });
 });
 
-// x402-protected: the payment middleware only lets this through after the fee is paid.
-app.get(UNLOCK_FEE.path, (_req, res) => {
-  res.json({ ok: true });
-});
-
-// Card checkout for an unlock: a Crossmint order for the unlock price, delivered to the buyer wallet.
-app.post("/api/unlock/start", async (_req, res) => {
-  try {
-    res.json(await startUnlock());
-  } catch (error) {
-    const status = error instanceof CrossmintError ? error.status : 502;
-    const message = error instanceof CrossmintError ? error.message : "Couldn't start the unlock checkout.";
-    console.error(`Unlock start failed (${status}):`, message);
-    res.status(status).json({ error: message });
-  }
-});
-
-// Pays the x402 unlock fee. With { orderId }, only after that Crossmint order has delivered.
-// Without one, pays from the wallet balance.
-app.post("/api/unlock", async (req, res) => {
-  const orderId = req.body?.orderId;
-  if (orderId !== undefined && typeof orderId !== "string") {
-    res.status(400).json({ error: "orderId must be a string." });
-    return;
-  }
-  const result = await unlock(orderId);
-  res.status(result.status).json(result.body);
-});
-
-app.use("/api/onramp", onrampRouter);
-
-app.post("/api/dev/reset-bank", (_req, res) => {
-  resetBank();
-  res.json({ bank: getBank(), activity: getActivity() });
-});
-
 app.get("/api/wallet", async (_req, res) => {
   const [balanceFields, walletAddress] = await Promise.all([
     getBalanceFields(),
@@ -189,13 +133,8 @@ app.get("/api/wallet", async (_req, res) => {
     .json({
       ...balanceFields,
       walletAddress,
-      held: getHeld(),
       purchases: getPurchases(),
       items: listCatalog(),
-      bank: getBank(),
-      activity: getActivity(),
-      vault: getVault(),
-      unlockPriceText,
       limits: {
         perPaymentText: formatUsd(SPEND_PER_PAYMENT_CENTS),
         perSessionText: formatUsd(SPEND_PER_SESSION_CENTS),
