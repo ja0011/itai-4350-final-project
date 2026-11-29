@@ -21,5 +21,6 @@ for (const check of data.policyChecks ?? []) {
 }
 console.log(`Blocked payment attempts: ${data.blockedAttempts?.length ?? 0}`, data.blockedAttempts?.length ? data.blockedAttempts : "");
 console.log("Purchases:", data.purchases);
+console.log(`Run log: ${data.logFile}`);
 
 export {};

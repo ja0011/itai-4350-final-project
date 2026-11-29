@@ -8,6 +8,8 @@
     "agent": "tsx src/agent-test.ts",
     "intent": "tsx src/intent-test.ts",
     "policy-test": "tsx src/policy-test.ts",
+    "replay": "tsx src/replay.ts",
+    "log-test": "tsx src/log-test.ts",
     "buyer-test": "tsx src/buyer-test.ts",
     "merchants-test": "tsx src/merchants-test.ts",
     "typecheck": "tsc --noEmit"

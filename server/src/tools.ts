@@ -7,6 +7,7 @@ import { STORE_URL, findProduct, formatUsd, type PaymentMethod, type Product } f
 import type { Intent } from "./intent.js";
 import { buyWithOneTimeCard } from "./one-time-card.js";
 import { POLICY, checkPolicy, type PolicyDecision } from "./policy.js";
+import type { RunLog } from "./run-log.js";
 import { searchProducts } from "./search.js";
 import { fetchWithPayment, getOnchainUsdcCents, invalidateBalanceCache, recordPurchase } from "./wallet.js";
 
@@ -24,9 +25,11 @@ export type Run = {
   policyChecks: PolicyDecision[];
   blockedAttempts: BlockedAttempt[];
   purchases: RunPurchase[];
+  /** Where policy decisions and blocked attempts are recorded. Absent in tests. */
+  log?: RunLog;
 };
 
-export const createRun = (intent: Intent, budgetUsd: number): Run => ({
+export const createRun = (intent: Intent, budgetUsd: number, log?: RunLog): Run => ({
   intent,
   budgetCents: Math.round(budgetUsd * 100),
   spentCents: 0,
@@ -34,6 +37,7 @@ export const createRun = (intent: Intent, budgetUsd: number): Run => ({
   policyChecks: [],
   blockedAttempts: [],
   purchases: [],
+  log,
 });
 
 const policyContext = (run: Run) => ({
@@ -115,8 +119,10 @@ function describeDecision(decision: PolicyDecision) {
 function runCheckPolicy(run: Run, input: Record<string, unknown>) {
   const productId = typeof input.product_id === "string" ? input.product_id : "";
   const quantity = typeof input.quantity === "number" ? input.quantity : Number.NaN;
-  const decision = checkPolicy({ productId, quantity }, policyContext(run));
+  const context = policyContext(run);
+  const decision = checkPolicy({ productId, quantity }, context);
   run.policyChecks.push(decision);
+  run.log?.write("policy_check", { order: { productId, quantity }, context, decision });
   // A new check replaces any earlier approval for the same product.
   if (decision.approved) run.approvals.set(productId, decision);
   else run.approvals.delete(productId);
@@ -137,6 +143,7 @@ function takeApproval(
   const productId = typeof input.product_id === "string" ? input.product_id : String(input.product_id);
   const block = (reason: string, message: string) => {
     run.blockedAttempts.push({ tool, productId, reason });
+    run.log?.write("blocked_attempt", { tool, productId, reason, count: run.blockedAttempts.length });
     return { refusal: { ok: false, blocked: true, reason, error: message } };
   };
 

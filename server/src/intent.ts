@@ -23,7 +23,7 @@ export type Intent = z.infer<typeof IntentSchema>;
 // cannot express the range checks above, so IntentSchema still decides what is valid.
 const WireSchema = z.object({ item: z.string(), max_price: z.number(), quantity: z.int() });
 
-const SYSTEM = `You turn a shopping request into a structured order. Reply with JSON only.
+export const INTENT_SYSTEM = `You turn a shopping request into a structured order. Reply with JSON only.
 
 Fields:
 - item: a short search phrase for the product the user wants, in their words. Keep details that identify the product (size, type, merchant name). Leave out prices, quantities, and words like "buy" or "cheapest".
@@ -42,7 +42,7 @@ const callClaude: Complete = async (prompt) => {
   const response = await getAnthropic().messages.create({
     model: MODEL,
     max_tokens: 4000,
-    system: SYSTEM,
+    system: INTENT_SYSTEM,
     output_config: { effort: "low", format: zodOutputFormat(WireSchema) },
     messages: [{ role: "user", content: prompt }],
   });

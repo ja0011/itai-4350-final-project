@@ -76,7 +76,8 @@ app.post("/api/chat", async (req, res) => {
     return;
   }
   try {
-    res.json(await runAgent(message, budget));
+    const taskId = typeof req.body?.taskId === "string" ? req.body.taskId : undefined;
+    res.json(await runAgent(message, budget, { taskId }));
   } catch (error) {
     console.error("Agent failed:", error instanceof Error ? error.message : "unknown error");
     res.status(500).json({ error: "The agent failed. Check the server logs." });

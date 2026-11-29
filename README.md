@@ -27,7 +27,7 @@ The project is being built in steps. This table is updated as each one lands.
 | 1    | 50 mock merchants (25 x402, 25 card-only)                         | Done  |
 | 2    | Intent parsing into `{item, max_price, quantity}`, checked by zod | Done  |
 | 3    | Tools: `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | Done  |
-| 4    | JSONL run logs                                                    | To do |
+| 4    | JSONL run logs                                                    | Done  |
 | 5    | Pinned model, temperature 0, pinned SDK versions                  | To do |
 | 6    | Baseline agent (card form only)                                   | To do |
 | 7    | 50 tasks and the evaluation runner                                | To do |
@@ -83,6 +83,26 @@ The budget and `max_price` come from the run, which code creates. The LLM cannot
 **The one-time card lock.** Each card is locked to the order total and the merchant. The amount lock is a Stripe spending limit on the card. Stripe's card controls cannot name a single merchant, so the merchant lock is checked in `one-time-card.ts` at the point where the mock merchant charges the card; with a real card network that check belongs in Stripe's real-time authorization webhook.
 
 Under the policy, the wallet client has its own limits as a second line of defense: no x402 payment over $0.50, Base Sepolia only, and at most $50.00 for the life of the server process.
+
+## Run logs
+
+Every agent run writes one JSONL file to `logs/runs/<run id>.jsonl`, one event per line, in order:
+
+| Event             | What it records                                                              |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `run_start`       | The request, the budget, the model, the policy limits, and the eval task id  |
+| `llm_request`     | The full prompt of every model call: system prompt, tools, and messages      |
+| `llm_response`    | What the model answered, its stop reason, token usage, and how long it took  |
+| `intent_result`   | The parsed intent and how many attempts it took                              |
+| `tool_call`       | The tool name and the input the model wrote                                  |
+| `tool_result`     | What the tool returned and how long it took                                  |
+| `policy_check`    | The order, the limits it was checked against, and the decision               |
+| `blocked_attempt` | A pay tool call the guard refused                                            |
+| `run_end`         | The outcome, purchases, total spent, blocked attempt count, and duration     |
+
+`npm run replay` prints a run step by step, then re-runs every deterministic decision in it with the current code (intent validation, search, policy, the payment guard, the totals) and reports any difference. It makes no model call and no payment. `logs/` is not committed.
+
+**Nothing secret is logged.** Card details never leave `one-time-card.ts`, so tool results only carry the last 4 digits. On top of that, every event is scrubbed before it is written: anything shaped like a card number (13 to 19 digits that pass the Luhn check), anything shaped like an API key, the exact values of the secrets in `server/.env`, and any field named like `cvc`, `cardNumber`, or `expiry`. `npm run log-test` tests the scrubber and scans every log file on disk.
 
 ## The mock merchants
 
@@ -142,6 +162,8 @@ All commands run from `server/`.
 | `npm run store`                      | Starts the 50 mock merchants and the agent API on port 3000 |
 | `npm run agent -- "Buy a 7-day weather forecast" 0.10` | Sends one request and a budget in dollars (default 5) to the agent and prints the reply |
 | `npm run policy-test`                | Tests the policy rules, search, the card lock, and the guard by calling the pay tools directly without approval. Spends $0.03 of testnet USDC. |
+| `npm run replay`                     | Prints the most recent run from its log and verifies it. `npm run replay -- <run id>` picks a run. |
+| `npm run log-test`                   | Tests the log scrubber and scans every file in `logs/` for card numbers and keys. Does not need the store. |
 | `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
 | `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
 | `npm run merchants-test`             | Checks all 50 merchants: storefronts, 402 responses, and every card checkout form. Spends nothing. |
@@ -163,6 +185,8 @@ Start the store in one terminal, then run the other commands in another.
 | `server/src/tools.ts`         | The four tools, the per-run state, and the guard on the pay tools  |
 | `server/src/policy.ts`        | The spending policy rule engine and its limits                     |
 | `server/src/search.ts`        | Keyword search over the products                                   |
+| `server/src/run-log.ts`       | Per-run JSONL log and the secret scrubber                          |
+| `server/src/replay.ts`        | Prints and verifies a run from its log                             |
 | `server/src/intent.ts`        | Intent parsing with zod validation and retries                     |
 | `server/src/llm.ts`           | The Anthropic client and the model id                              |
 | `server/src/wallet.ts`        | x402 buyer client with backstop limits, on-chain USDC balance      |
