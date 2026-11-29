@@ -1,8 +1,8 @@
 // One-time virtual cards from Stripe Issuing (test mode). Full card details live only
 // in this module's memory: never log them, return them to the agent, or send them to
-// any client other than the checkout form filled by checkout-bot.ts.
+// any client other than the merchant checkout form filled by checkout-bot.ts.
 import Stripe from "stripe";
-import { findItem, formatUsd, type Item } from "./catalog.js";
+import { STORE_URL, findProduct, formatUsd, type Product } from "./catalog.js";
 import { fillCheckout } from "./checkout-bot.js";
 import { getOnchainUsdcCents, recordPurchase } from "./wallet.js";
 
@@ -28,7 +28,6 @@ class CardFlowError extends Error {}
 
 const cardsById = new Map<string, CardRecord>();
 const cardIdsByNumber = new Map<string, string>();
-let lastUsedCardId: string | undefined;
 
 // The API version the Dashboard used when it accepted financial_account_v2 on card creation.
 // The SDK types only allow its own pinned version, so this is typed as a plain string and cast.
@@ -67,7 +66,7 @@ function getFinancialAccountId() {
 // at STRIPE_API_VERSION (it's what the Dashboard sends), so it's added through this type.
 type CardCreateParamsV2 = Stripe.Issuing.CardCreateParams & { financial_account_v2: string };
 
-async function issueCard(item: Item): Promise<CardRecord> {
+async function issueCard(item: Product): Promise<CardRecord> {
   const financialAccountId = getFinancialAccountId();
   const cardholder = await findCardholder();
   const params: CardCreateParamsV2 = {
@@ -121,8 +120,8 @@ const safeErrorMessage = (error: unknown) =>
 
 // Called by the agent tool. Returns only last4, brand, and the outcome.
 export async function buyWithOneTimeCard(itemId: unknown) {
-  const item = typeof itemId === "string" ? findItem(itemId) : undefined;
-  if (!item) return { ok: false, error: `Unknown item id: ${String(itemId)}` };
+  const item = typeof itemId === "string" ? findProduct(itemId) : undefined;
+  if (!item) return { ok: false, error: `Unknown product id: ${String(itemId)}` };
   if (item.method !== "card") return { ok: false, error: `${item.name} cannot be bought with a card.` };
   const balanceCents = await getOnchainUsdcCents();
   if (item.priceCents > balanceCents) {
@@ -132,7 +131,7 @@ export async function buyWithOneTimeCard(itemId: unknown) {
   let record: CardRecord | undefined;
   try {
     record = await issueCard(item);
-    await fillCheckout(item.id, {
+    await fillCheckout(`${STORE_URL}${item.path}`, {
       name: record.cardholderName,
       number: record.number,
       expiry: record.expiry,
@@ -157,13 +156,13 @@ export async function buyWithOneTimeCard(itemId: unknown) {
   };
 }
 
-type CheckoutInput = { number: string; expiry: string; cvc: string; itemId: string };
+type CheckoutInput = { number: string; /** MM/YY */ expiry: string; cvc: string; productId: string };
 
-// Called by the store's POST /api/checkout with the submitted form fields.
-export async function chargeAtCheckout({ number, expiry, cvc, itemId }: CheckoutInput) {
+// Called by a merchant's checkout route with the submitted card fields.
+export async function chargeAtCheckout({ number, expiry, cvc, productId }: CheckoutInput) {
   const cardId = cardIdsByNumber.get(number.replace(/\s/g, ""));
   const record = cardId ? cardsById.get(cardId) : undefined;
-  const item = findItem(itemId);
+  const item = findProduct(productId);
   if (!record || !item || record.itemId !== item.id) {
     return { approved: false, reason: "card_not_recognized" };
   }
@@ -194,37 +193,5 @@ export async function chargeAtCheckout({ number, expiry, cvc, itemId }: Checkout
   // and no USDC moves on-chain, so the on-chain balance doesn't drop for card purchases.
   recordPurchase({ item: item.name, amount: formatUsd(item.priceCents), method: "One-time card" });
   record.outcome = "approved";
-  lastUsedCardId = record.cardId;
   return { approved: true, item: item.name, amount: formatUsd(item.priceCents) };
-}
-
-// For the demo: charge the last used (now cancelled) card again to show it declining.
-export async function retryLastCard() {
-  const record = lastUsedCardId ? cardsById.get(lastUsedCardId) : undefined;
-  if (!record) return { ok: false, error: "No one-time card has been used yet." };
-  try {
-    const authorization = await getStripe().testHelpers.issuing.authorizations.create({
-      card: record.cardId,
-      amount: record.priceCents,
-      currency: "usd",
-      merchant_data: { name: record.merchant },
-    });
-    return {
-      ok: true,
-      last4: record.last4,
-      amount: formatUsd(record.priceCents),
-      approved: authorization.approved,
-      status: authorization.status,
-      declineReason: authorization.request_history.at(-1)?.reason ?? null,
-    };
-  } catch (error) {
-    // Stripe may reject the request outright instead of returning a declined authorization.
-    return {
-      ok: true,
-      last4: record.last4,
-      amount: formatUsd(record.priceCents),
-      approved: false,
-      declineReason: safeErrorMessage(error),
-    };
-  }
 }

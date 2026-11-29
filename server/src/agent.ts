@@ -3,11 +3,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { SpendControlError } from "@coinbase/cdp-sdk/x402";
 import {
-  ITEMS,
   SPEND_PER_PAYMENT_CENTS,
   SPEND_PER_SESSION_CENTS,
   STORE_URL,
-  findItem,
+  findProduct,
   formatUsd,
   listCatalog,
 } from "./catalog.js";
@@ -32,7 +31,7 @@ const tools: Anthropic.Tool[] = [
   {
     name: "list_items",
     description:
-      "Lists every item with its id, merchant, name, price in USD, and payment method. " +
+      "Lists every product from every merchant with its id, merchant, name, category, price in USD, and payment method. " +
       'Items with method "x402" are bought with buy_with_x402; items with method "card" need a card checkout. ' +
       "Call this before buying so you use a valid item id and know the price.",
     input_schema: { type: "object", properties: {} },
@@ -47,7 +46,7 @@ const tools: Anthropic.Tool[] = [
     input_schema: {
       type: "object",
       properties: {
-        item_id: { type: "string", description: 'The item id from list_items, e.g. "market-report".' },
+        item_id: { type: "string", description: 'The item id from list_items, e.g. "stratus-weather.7-day-forecast".' },
       },
       required: ["item_id"],
     },
@@ -67,7 +66,7 @@ const tools: Anthropic.Tool[] = [
     input_schema: {
       type: "object",
       properties: {
-        item_id: { type: "string", description: 'The item id from list_items, e.g. "sticker-pack".' },
+        item_id: { type: "string", description: 'The item id from list_items, e.g. "brightline-goods.sticker-pack".' },
       },
       required: ["item_id"],
     },
@@ -75,8 +74,8 @@ const tools: Anthropic.Tool[] = [
 ];
 
 async function buyWithX402(itemId: unknown) {
-  const item = typeof itemId === "string" ? findItem(itemId) : undefined;
-  if (!item) return { ok: false, error: `Unknown item id: ${String(itemId)}` };
+  const item = typeof itemId === "string" ? findProduct(itemId) : undefined;
+  if (!item) return { ok: false, error: `Unknown product id: ${String(itemId)}` };
   if (item.method !== "x402") {
     return { ok: false, error: `${item.name} cannot be bought with x402.` };
   }
@@ -126,7 +125,7 @@ export async function runAgent(message: string) {
       model: MODEL,
       max_tokens: 8000,
       system:
-        "You are a shopping agent for Lumen Media and Brightline Goods. Use the tools to look up items, " +
+        "You are a shopping agent that buys from a set of online merchants. Use the tools to look up items, " +
         "check the wallet balance, and buy what the user asks for. Never buy anything the user " +
         'did not ask for. Prefer x402: if an item\'s method is "x402", use buy_with_x402. Use ' +
         'buy_with_one_time_card only for items whose method is "card". After each purchase, reply ' +
@@ -136,9 +135,6 @@ export async function runAgent(message: string) {
         "USDC left. For a card item, say the store only takes cards so you made a one-time card capped " +
         "at the price that cannot be used again, and that the USDC balance is unchanged because the " +
         "card draws on its own funds. All replies are plain text: no markdown and no asterisks. " +
-        "If the user asks to show saved items, list every catalog item as one line of " +
-        "'merchant, name, price' with no payment method, then one last line inviting them to say which one to buy. " +
-        `The merchants sell: ${ITEMS.map((item) => `${item.merchant}: ${item.name} (${formatUsd(item.priceCents)}, paid by ${item.method})`).join("; ")}. ` +
         `x402 limits: ${formatUsd(SPEND_PER_PAYMENT_CENTS)} per payment, ${formatUsd(SPEND_PER_SESSION_CENTS)} per session.`,
       tools,
       messages,
@@ -154,7 +150,6 @@ export async function runAgent(message: string) {
         reply,
         ...(await getBalanceFields()),
         purchases: getPurchases(),
-        items: listCatalog(),
       };
     }
 
@@ -176,6 +171,5 @@ export async function runAgent(message: string) {
     reply: "Stopped: the agent used too many steps without finishing.",
     ...(await getBalanceFields()),
     purchases: getPurchases(),
-    items: listCatalog(),
   };
 }

@@ -1,19 +1,13 @@
-// Mock store with x402-protected API routes and a card checkout form, based on Coinbase's seller quickstart:
+// Local server for the 50 mock merchants (x402 routes and card checkouts) and the agent API.
+// The x402 setup is based on Coinbase's seller quickstart:
 // https://docs.cdp.coinbase.com/x402/seller/quickstart
 import "./env.js";
 import express, { type RequestHandler } from "express";
 import { createX402Server } from "@coinbase/cdp-sdk/x402";
 import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { runAgent } from "./agent.js";
-import {
-  ITEMS,
-  SPEND_PER_PAYMENT_CENTS,
-  SPEND_PER_SESSION_CENTS,
-  findItem,
-  formatUsd,
-  listCatalog,
-} from "./catalog.js";
-import { chargeAtCheckout, retryLastCard } from "./one-time-card.js";
+import { PRODUCTS, SPEND_PER_PAYMENT_CENTS, SPEND_PER_SESSION_CENTS, formatUsd } from "./catalog.js";
+import { merchantRouter } from "./merchant-pages.js";
 import { getBalanceFields, getBuyerAddress, getPurchases } from "./wallet.js";
 
 const PORT = 3000;
@@ -28,9 +22,9 @@ const startupLog = (step: string) => console.log(`[startup] ${new Date().toISOSt
 startupLog("imports finished");
 
 const x402Routes = Object.fromEntries(
-  ITEMS.filter((item) => item.method === "x402").map((item) => [
+  PRODUCTS.filter((item) => item.method === "x402").map((item) => [
     `GET ${item.path}`,
-    { price: formatUsd(item.priceCents), networks: [BASE_SEPOLIA], description: item.name },
+    { price: formatUsd(item.priceCents), networks: [BASE_SEPOLIA], description: `${item.merchant}: ${item.name}` },
   ]),
 );
 
@@ -52,76 +46,7 @@ app.use((req, res, next) => {
   return x402Ready(req, res, next);
 });
 
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-const page = (title: string, body: string) => `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title}</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #222; }
-    h1 { font-size: 1.6rem; }
-    .item { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin: 16px 0; }
-    .item h2 { margin: 0 0 4px; font-size: 1.2rem; }
-    .price { font-weight: bold; }
-    .muted { color: #666; font-size: 0.9rem; }
-    label { display: block; margin: 12px 0 4px; font-weight: 600; }
-    input { width: 100%; padding: 8px; font-size: 1rem; box-sizing: border-box; }
-    button, .button { display: inline-block; margin-top: 16px; padding: 10px 20px; font-size: 1rem;
-      background: #0052ff; color: #fff; border: none; border-radius: 6px; text-decoration: none; cursor: pointer; }
-    code { background: #f3f3f3; padding: 2px 4px; border-radius: 4px; }
-  </style>
-</head>
-<body>
-${body}
-</body>
-</html>`;
-
-app.get("/", (_req, res) => {
-  const cards = ITEMS.map((item) =>
-    item.method === "x402"
-      ? `<div class="item" id="${item.id}">
-  <p class="muted">${item.merchant}</p>
-  <h2>${item.name}</h2>
-  <p class="price">${formatUsd(item.priceCents)}</p>
-  <p class="muted">Paid with x402 (USDC on Base Sepolia).
-    Endpoint: <code>GET ${item.path}</code></p>
-</div>`
-      : `<div class="item" id="${item.id}">
-  <p class="muted">${item.merchant}</p>
-  <h2>${item.name}</h2>
-  <p class="price">${formatUsd(item.priceCents)}</p>
-  <p class="muted">Paid with the card checkout form.</p>
-  <a class="button" href="${item.path}">Buy ${item.name}</a>
-</div>`,
-  ).join("\n");
-  res.send(page("Lumen Media and Brightline Goods", `<h1>Lumen Media and Brightline Goods</h1>\n${cards}`));
-});
-
-const movieRental = findItem("market-report")!;
-app.get(movieRental.path, (_req, res) => {
-  res.json({
-    item: movieRental.name,
-    merchant: movieRental.merchant,
-    price: formatUsd(movieRental.priceCents),
-    confirmation: "Rental confirmed for one night. Stream starts when you open the title.",
-    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-  });
-});
-
-const dayPass = findItem("price-feed")!;
-app.get(dayPass.path, (_req, res) => {
-  res.json({
-    item: dayPass.name,
-    merchant: dayPass.merchant,
-    price: formatUsd(dayPass.priceCents),
-    pass: "Ad-free day pass is active.",
-    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-  });
-});
+app.use(merchantRouter);
 
 app.get("/api/wallet", async (_req, res) => {
   const [balanceFields, walletAddress] = await Promise.all([
@@ -134,7 +59,6 @@ app.get("/api/wallet", async (_req, res) => {
       ...balanceFields,
       walletAddress,
       purchases: getPurchases(),
-      items: listCatalog(),
       limits: {
         perPaymentText: formatUsd(SPEND_PER_PAYMENT_CENTS),
         perSessionText: formatUsd(SPEND_PER_SESSION_CENTS),
@@ -142,95 +66,10 @@ app.get("/api/wallet", async (_req, res) => {
     });
 });
 
-const findCardItem = (id: unknown) => {
-  const item = typeof id === "string" ? findItem(id) : undefined;
-  return item?.method === "card" ? item : undefined;
-};
-
-app.get("/checkout", (req, res) => {
-  const item = findCardItem(req.query.item);
-  if (!item) {
-    res.status(404).send(page("Not found", `<h1>Item not found</h1><p><a href="/">Back to store</a></p>`));
-    return;
-  }
-  res.send(
-    page(
-      `Checkout - ${item.name}`,
-      `<h1>Checkout</h1>
-<p>Item: <strong>${item.name}</strong>, total <strong>${formatUsd(item.priceCents)}</strong></p>
-<form method="post" action="/api/checkout">
-  <input type="hidden" name="item" value="${item.id}">
-
-  <label for="name">Name on card</label>
-  <input id="name" name="name" type="text" autocomplete="cc-name" required>
-
-  <label for="card-number">Card number</label>
-  <input id="card-number" name="cardNumber" type="text" inputmode="numeric" autocomplete="cc-number" required>
-
-  <label for="expiry">Expiry (MM/YY)</label>
-  <input id="expiry" name="expiry" type="text" placeholder="MM/YY" autocomplete="cc-exp" required>
-
-  <label for="cvc">CVC</label>
-  <input id="cvc" name="cvc" type="text" inputmode="numeric" autocomplete="cc-csc" required>
-
-  <button type="submit">Pay</button>
-</form>`,
-    ),
-  );
-});
-
-// Never log the request body: it contains the card number and CVC.
-app.post("/api/checkout", async (req, res) => {
-  const field = (key: string) => (typeof req.body?.[key] === "string" ? (req.body[key] as string) : "");
-  const item = findCardItem(field("item"));
-  const name = field("name");
-  if (!item) {
-    res.status(404).send(page("Not found", `<h1>Item not found</h1><p><a href="/">Back to store</a></p>`));
-    return;
-  }
-
-  try {
-    const result = await chargeAtCheckout({
-      number: field("cardNumber"),
-      expiry: field("expiry"),
-      cvc: field("cvc"),
-      itemId: item.id,
-    });
-    if (!result.approved) {
-      res.status(402).send(
-        page(
-          "Payment declined",
-          `<h1 id="result" data-outcome="declined">Payment declined</h1>
-<p>Reason: <code>${escapeHtml(result.reason ?? "declined")}</code></p>
-<p><a href="/">Back to store</a></p>`,
-        ),
-      );
-      return;
-    }
-    res.send(
-      page(
-        "Payment successful",
-        `<h1 id="result" data-outcome="approved">Payment successful</h1>
-<p>Thanks${name ? `, ${escapeHtml(name)}` : ""}! Your order for <strong>${item.name}</strong> (${formatUsd(item.priceCents)}) is confirmed.</p>
-<p><a href="/">Back to store</a></p>`,
-      ),
-    );
-  } catch (error) {
-    console.error("Checkout charge failed:", error instanceof Error ? error.message : "unknown error");
-    res.status(502).send(page("Payment error", `<h1 id="result" data-outcome="error">Payment error</h1>`));
-  }
-});
-
-// Demo: charges the last used one-time card again. It was cancelled, so it should decline.
-app.get("/api/card-demo/retry", async (_req, res) => {
-  const result = await retryLastCard();
-  res.status(result.ok ? 200 : 404).json(result);
-});
-
 app.post("/api/chat", async (req, res) => {
   const message = req.body?.message;
   if (typeof message !== "string" || !message.trim()) {
-    res.status(400).json({ error: 'Send JSON like { "message": "Buy the market report" }.' });
+    res.status(400).json({ error: 'Send JSON like { "message": "Buy a 7-day weather forecast" }.' });
     return;
   }
   try {
@@ -245,7 +84,7 @@ startupLog("routes registered");
 startupLog("listen: start");
 app.listen(PORT, () => {
   startupLog("listen: done");
-  console.log(`Store running at http://localhost:${PORT}`);
+  console.log(`Store running at http://localhost:${PORT} with ${PRODUCTS.length} products`);
 });
 
 // createX402Server has no way to skip its own account lookup or facilitator sync:

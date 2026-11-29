@@ -22,7 +22,9 @@ console.log(`Paying from ${evmAddress}`);
 
 // Wrapped fetch handles the 402 response, signs the payment, and retries.
 const fetchWithPayment = wrapFetchWithPayment(globalThis.fetch, client);
-const response = await fetchWithPayment("http://localhost:3000/api/items/market-report");
+// Pass a path to pay for a different x402 product. The default costs $0.01.
+const path = process.argv[2] ?? "/m/stratus-weather/x402/current-weather-lookup";
+const response = await fetchWithPayment(`http://localhost:3000${path}`);
 
 console.log(`HTTP ${response.status}`);
 console.log(await response.text());

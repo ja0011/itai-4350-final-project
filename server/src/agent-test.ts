@@ -1,5 +1,5 @@
 // Sends a sample chat message to the running store server and prints the agent's reply.
-const message = process.argv.slice(2).join(" ") || "Buy the market report";
+const message = process.argv.slice(2).join(" ") || "Buy a 7-day weather forecast";
 
 const response = await fetch("http://localhost:3000/api/chat", {
   method: "POST",

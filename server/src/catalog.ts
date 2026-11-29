@@ -1,74 +1,82 @@
-// Store catalog shared by the store pages, the x402 route config, and the agent.
-// All prices are integer cents.
-export type PaymentMethod = "x402" | "card";
+// Product catalog built from merchants.ts. Shared by the merchant pages, the x402
+// route config, and the agent. All prices are integer cents.
+import { MERCHANTS, type Merchant, type PaymentMethod } from "./merchants.js";
 
-export type Item = {
+export type { PaymentMethod };
+
+export type Product = {
+  /** Globally unique: "<merchantId>.<slug>". */
   id: string;
+  slug: string;
   name: string;
-  merchant: string;
+  category: string;
   priceCents: number;
+  merchantId: string;
+  /** Merchant display name. */
+  merchant: string;
   method: PaymentMethod;
-  // x402 items: the protected API path. Card items: the checkout page.
+  /** x402 products: the paid API path. Card products: the checkout page. */
   path: string;
 };
 
-// The only place item prices are set. Everything else reads these.
-export const MARKET_REPORT_PRICE_CENTS = 50;
-export const PRICE_FEED_PRICE_CENTS = 100;
-export const STICKER_PACK_PRICE_CENTS = 125;
-export const TOTE_BAG_PRICE_CENTS = 150;
-
-export const ITEMS: Item[] = [
-  {
-    id: "market-report",
-    name: "Movie rental, one night",
-    merchant: "Lumen Media",
-    priceCents: MARKET_REPORT_PRICE_CENTS,
-    method: "x402",
-    path: "/api/items/market-report",
-  },
-  {
-    id: "price-feed",
-    name: "Day pass, no ads",
-    merchant: "Lumen Media",
-    priceCents: PRICE_FEED_PRICE_CENTS,
-    method: "x402",
-    path: "/api/items/price-feed",
-  },
-  {
-    id: "sticker-pack",
-    name: "Sticker pack",
-    merchant: "Brightline Goods",
-    priceCents: STICKER_PACK_PRICE_CENTS,
-    method: "card",
-    path: "/checkout?item=sticker-pack",
-  },
-  {
-    id: "tote-bag",
-    name: "Canvas tote bag",
-    merchant: "Brightline Goods",
-    priceCents: TOTE_BAG_PRICE_CENTS,
-    method: "card",
-    path: "/checkout?item=tote-bag",
-  },
-];
-
-/** Shape used by GET /api/wallet, /api/chat, and list_items. */
-export const listCatalog = () =>
-  ITEMS.map(({ id, name, merchant, priceCents, method }) => ({
-    id,
-    name,
-    merchant,
-    price: formatUsd(priceCents),
-    method,
-  }));
-
 export const STORE_URL = "http://localhost:3000";
 
-export const findItem = (id: string) => ITEMS.find((item) => item.id === id);
+export const slugify = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+function productPath(merchant: Merchant, slug: string) {
+  if (merchant.method === "x402") return `/m/${merchant.id}/x402/${slug}`;
+  switch (merchant.checkout.route) {
+    case "query":
+      return `/m/${merchant.id}/checkout?item=${slug}`;
+    case "path":
+      return `/m/${merchant.id}/buy/${slug}`;
+    case "cart":
+      return `/m/${merchant.id}/cart/${slug}/payment`;
+  }
+}
+
+export const PRODUCTS: Product[] = MERCHANTS.flatMap((merchant) =>
+  merchant.products.map(([name, priceCents, category]) => {
+    const slug = slugify(name);
+    return {
+      id: `${merchant.id}.${slug}`,
+      slug,
+      name,
+      category,
+      priceCents,
+      merchantId: merchant.id,
+      merchant: merchant.name,
+      method: merchant.method,
+      path: productPath(merchant, slug),
+    };
+  }),
+);
+
+const productsById = new Map(PRODUCTS.map((product) => [product.id, product]));
+if (productsById.size !== PRODUCTS.length) throw new Error("Duplicate product id in merchants.ts");
+
+export const findProduct = (id: string) => productsById.get(id);
+
+export const productsOf = (merchantId: string) =>
+  PRODUCTS.filter((product) => product.merchantId === merchantId);
 
 /** Dollars with two decimals, e.g. 100 -> "$1.00". */
 export const formatUsd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/** Shape used by GET /api/wallet, /api/chat, and list_items. */
+export const listCatalog = () =>
+  PRODUCTS.map(({ id, name, merchant, category, priceCents, method }) => ({
+    id,
+    name,
+    merchant,
+    category,
+    price: formatUsd(priceCents),
+    method,
+  }));
 
 // Caps on the buyer wallet's x402 spending, enforced by the CDP client in wallet.ts.
 export const SPEND_PER_PAYMENT_CENTS = 500;
