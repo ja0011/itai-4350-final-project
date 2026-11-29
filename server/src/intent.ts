@@ -3,7 +3,7 @@
 // rejected answer is sent back with the reasons for up to MAX_RETRIES retries.
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { MODEL, getAnthropic } from "./llm.js";
+import { INTENT_EFFORT, MODEL, getAnthropic } from "./llm.js";
 
 export const MAX_RETRIES = 2;
 export const MAX_QUANTITY = 20;
@@ -43,7 +43,7 @@ const callClaude: Complete = async (prompt) => {
     model: MODEL,
     max_tokens: 4000,
     system: INTENT_SYSTEM,
-    output_config: { effort: "low", format: zodOutputFormat(WireSchema) },
+    output_config: { effort: INTENT_EFFORT, format: zodOutputFormat(WireSchema) },
     messages: [{ role: "user", content: prompt }],
   });
   if (response.stop_reason !== "end_turn") throw new NoAnswerError(`model stopped with ${response.stop_reason}`);

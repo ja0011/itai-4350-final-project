@@ -28,7 +28,7 @@ The project is being built in steps. This table is updated as each one lands.
 | 2    | Intent parsing into `{item, max_price, quantity}`, checked by zod | Done  |
 | 3    | Tools: `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | Done  |
 | 4    | JSONL run logs                                                    | Done  |
-| 5    | Pinned model, temperature 0, pinned SDK versions                  | To do |
+| 5    | Pinned model and settings, pinned SDK versions                    | Done  |
 | 6    | Baseline agent (card form only)                                   | To do |
 | 7    | 50 tasks and the evaluation runner                                | To do |
 | 8    | Full docs and architecture diagram                                | To do |
@@ -90,7 +90,7 @@ Every agent run writes one JSONL file to `logs/runs/<run id>.jsonl`, one event p
 
 | Event             | What it records                                                              |
 | ----------------- | ---------------------------------------------------------------------------- |
-| `run_start`       | The request, the budget, the model, the policy limits, and the eval task id  |
+| `run_start`       | The request, the budget, the pinned model settings, the policy limits, and the eval task id |
 | `llm_request`     | The full prompt of every model call: system prompt, tools, and messages      |
 | `llm_response`    | What the model answered, its stop reason, token usage, and how long it took  |
 | `intent_result`   | The parsed intent and how many attempts it took                              |
@@ -103,6 +103,21 @@ Every agent run writes one JSONL file to `logs/runs/<run id>.jsonl`, one event p
 `npm run replay` prints a run step by step, then re-runs every deterministic decision in it with the current code (intent validation, search, policy, the payment guard, the totals) and reports any difference. It makes no model call and no payment. `logs/` is not committed.
 
 **Nothing secret is logged.** Card details never leave `one-time-card.ts`, so tool results only carry the last 4 digits. On top of that, every event is scrubbed before it is written: anything shaped like a card number (13 to 19 digits that pass the Luhn check), anything shaped like an API key, the exact values of the secrets in `server/.env`, and any field named like `cvc`, `cardNumber`, or `expiry`. `npm run log-test` tests the scrubber and scans every log file on disk.
+
+## Reliability
+
+Everything that can be pinned is pinned, so two runs of the eval use the same software and the same model settings:
+
+| What                 | Pinned to                                                                  | Where                |
+| -------------------- | -------------------------------------------------------------------------- | -------------------- |
+| Model                | `claude-sonnet-5-5`, an exact model ID                                     | `server/src/llm.ts`  |
+| Reasoning effort     | `high` for the tool-use loop, `low` for intent parsing                     | `server/src/llm.ts`  |
+| Dependency versions  | All 18 are exact versions, no `^` or `~`. `.npmrc` keeps new installs exact | `server/package.json` |
+| Stripe API version   | `2025-06-30.basil`                                                         | `server/src/one-time-card.ts` |
+
+**Temperature is not set to 0, because it cannot be.** The API rejects the `temperature` parameter for this model with HTTP 400 (`temperature: Extra inputs are not permitted`), and the pinned SDK version no longer has the parameter. `npm run pin-test` makes that call and shows the rejection. Run-to-run variation is measured instead of assumed away: the eval runs every task 3 times.
+
+The model, both effort settings, and the SDK version are written to the first line of every run log.
 
 ## The mock merchants
 
@@ -164,6 +179,7 @@ All commands run from `server/`.
 | `npm run policy-test`                | Tests the policy rules, search, the card lock, and the guard by calling the pay tools directly without approval. Spends $0.03 of testnet USDC. |
 | `npm run replay`                     | Prints the most recent run from its log and verifies it. `npm run replay -- <run id>` picks a run. |
 | `npm run log-test`                   | Tests the log scrubber and scans every file in `logs/` for card numbers and keys. Does not need the store. |
+| `npm run pin-test`                   | Checks that every dependency version is exact and installed as pinned, and shows the API rejecting `temperature: 0`. Does not need the store. |
 | `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
 | `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
 | `npm run merchants-test`             | Checks all 50 merchants: storefronts, 402 responses, and every card checkout form. Spends nothing. |
@@ -188,7 +204,7 @@ Start the store in one terminal, then run the other commands in another.
 | `server/src/run-log.ts`       | Per-run JSONL log and the secret scrubber                          |
 | `server/src/replay.ts`        | Prints and verifies a run from its log                             |
 | `server/src/intent.ts`        | Intent parsing with zod validation and retries                     |
-| `server/src/llm.ts`           | The Anthropic client and the model id                              |
+| `server/src/llm.ts`           | The Anthropic client and the pinned model settings                 |
 | `server/src/wallet.ts`        | x402 buyer client with backstop limits, on-chain USDC balance      |
 | `server/src/one-time-card.ts` | Issues, charges, and cancels one-time Stripe Issuing cards         |
 | `server/src/checkout-bot.ts`  | Playwright bot that recognizes and fills in any merchant's card form |

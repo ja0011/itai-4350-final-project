@@ -4,7 +4,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { formatUsd } from "./catalog.js";
 import { INTENT_SYSTEM, parseIntent, type Intent } from "./intent.js";
-import { MODEL, getAnthropic } from "./llm.js";
+import { AGENT_EFFORT, INTENT_EFFORT, MODEL, getAnthropic, llmSettings } from "./llm.js";
 import { createRunLog, loggableContent, type RunLog } from "./run-log.js";
 import { TOOLS, createRun, executeTool, policyLimits, type Run } from "./tools.js";
 import { getBalanceFields } from "./wallet.js";
@@ -42,7 +42,7 @@ export async function runAgent(message: string, budgetUsd: number, options: Agen
     taskId: options.taskId ?? null,
     request: message,
     budgetUsd,
-    model: MODEL,
+    ...llmSettings(),
     policy: policyLimits(),
   });
 
@@ -98,6 +98,7 @@ async function work(message: string, budgetUsd: number, log: RunLog, onRun: (run
       purpose: "intent",
       attempt: attempt.attempt,
       model: MODEL,
+      effort: INTENT_EFFORT,
       system: INTENT_SYSTEM,
       messages: [{ role: "user", content: attempt.prompt }],
     });
@@ -137,6 +138,7 @@ async function work(message: string, budgetUsd: number, log: RunLog, onRun: (run
       turn,
       model: MODEL,
       max_tokens: MAX_TOKENS,
+      effort: AGENT_EFFORT,
       // The system prompt and tool definitions are the same on every turn.
       ...(turn === 0 ? { system: SYSTEM, tools: TOOLS } : { systemAndTools: "same as turn 0" }),
       messages: messages.map((m) => ({ role: m.role, content: loggableContent(m.content) })),
@@ -145,6 +147,7 @@ async function work(message: string, budgetUsd: number, log: RunLog, onRun: (run
     const response = await getAnthropic().messages.create({
       model: MODEL,
       max_tokens: MAX_TOKENS,
+      output_config: { effort: AGENT_EFFORT },
       system: SYSTEM,
       tools: TOOLS,
       messages,
