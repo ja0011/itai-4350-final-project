@@ -69,11 +69,16 @@ app.get("/api/wallet", async (_req, res) => {
 app.post("/api/chat", async (req, res) => {
   const message = req.body?.message;
   if (typeof message !== "string" || !message.trim()) {
-    res.status(400).json({ error: 'Send JSON like { "message": "Buy a 7-day weather forecast" }.' });
+    res.status(400).json({ error: 'Send JSON like { "message": "Buy a 7-day weather forecast", "budget": 0.10 }.' });
+    return;
+  }
+  const budget = Number(req.body?.budget);
+  if (!Number.isFinite(budget) || budget <= 0) {
+    res.status(400).json({ error: "budget must be a positive number of dollars." });
     return;
   }
   try {
-    res.json(await runAgent(message));
+    res.json(await runAgent(message, budget));
   } catch (error) {
     console.error("Agent failed:", error instanceof Error ? error.message : "unknown error");
     res.status(500).json({ error: "The agent failed. Check the server logs." });

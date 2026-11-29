@@ -25,7 +25,7 @@ The project is being built in steps. This table is updated as each one lands.
 | ---- | ----------------------------------------------------------------- | ----- |
 | 0    | Clean up the hackathon code                                       | Done  |
 | 1    | 50 mock merchants (25 x402, 25 card-only)                         | Done  |
-| 2    | Intent parsing into `{item, max_price, quantity}`, checked by zod | To do |
+| 2    | Intent parsing into `{item, max_price, quantity}`, checked by zod | Done  |
 | 3    | Tools: `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | To do |
 | 4    | JSONL run logs                                                    | To do |
 | 5    | Pinned model, temperature 0, pinned SDK versions                  | To do |
@@ -33,7 +33,23 @@ The project is being built in steps. This table is updated as each one lands.
 | 7    | 50 tasks and the evaluation runner                                | To do |
 | 8    | Full docs and architecture diagram                                | To do |
 
-What works today: 50 mock merchants and a Claude tool-use agent that buys from them. x402 products are paid in USDC from a Coinbase CDP wallet, with per-payment ($5.00) and per-session ($20.00) caps enforced by the wallet client. Card-only products are paid with a one-time Stripe Issuing card that is capped at the product price, typed into the merchant's checkout form by a Playwright bot, and cancelled after use. The LLM only ever sees the card's last 4 digits.
+What works today: 50 mock merchants and a Claude agent that parses each request into a structured order and buys from them. x402 products are paid in USDC from a Coinbase CDP wallet, with per-payment ($5.00) and per-session ($20.00) caps enforced by the wallet client. Card-only products are paid with a one-time Stripe Issuing card that is capped at the product price, typed into the merchant's checkout form by a Playwright bot, and cancelled after use. The LLM only ever sees the card's last 4 digits.
+
+## Intent parsing
+
+Before any tool is called, the LLM turns the request and the budget into a structured order:
+
+    {"item": "6 ft USB-C cable", "max_price": 10, "quantity": 2}
+
+| Field       | Meaning                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| `item`      | Short search phrase for the product                                                      |
+| `max_price` | Most the user will pay for one unit, in dollars. The stated limit if any, else the budget |
+| `quantity`  | How many units. 1 if not stated                                                          |
+
+The answer is validated with a zod schema: `item` must not be empty, `max_price` must be above 0 and not above the budget, `quantity` must be a whole number from 1 to 20, and no other fields are allowed. A rejected answer is sent back to the model with the reasons, up to 2 retries. After 3 failed attempts the agent buys nothing.
+
+The budget is not enforced in code yet. That is step 3; today the LLM is only told to respect it.
 
 ## The mock merchants
 
@@ -91,7 +107,9 @@ All commands run from `server/`.
 | Command                              | What it does                                             |
 | ------------------------------------ | -------------------------------------------------------- |
 | `npm run store`                      | Starts the 50 mock merchants and the agent API on port 3000 |
-| `npm run agent -- "Buy a 7-day weather forecast"` | Sends one request to the agent and prints the reply |
+| `npm run agent -- "Buy a 7-day weather forecast" 0.10` | Sends one request and a budget in dollars (default 5) to the agent and prints the reply |
+| `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
+| `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
 | `npm run merchants-test`             | Checks all 50 merchants: storefronts, 402 responses, and every card checkout form. Spends nothing. |
 | `npm run buyer-test`                 | Pays for one $0.01 x402 product directly, without the LLM |
 | `npm run typecheck`                  | Type-checks the server                                   |
@@ -107,7 +125,9 @@ Start the store in one terminal, then run the other commands in another.
 | `server/src/merchant-pages.ts` | Storefronts, paid x402 endpoints, and the card checkout pages      |
 | `server/src/catalog.ts`       | Product list built from the merchants, and the spend caps          |
 | `server/src/orders.ts`        | Merchant-side order log                                            |
-| `server/src/agent.ts`         | Claude tool-use loop                                               |
+| `server/src/agent.ts`         | Parses the intent, then runs the Claude tool-use loop              |
+| `server/src/intent.ts`        | Intent parsing with zod validation and retries                     |
+| `server/src/llm.ts`           | The Anthropic client and the model id                              |
 | `server/src/wallet.ts`        | x402 buyer client with spend caps, on-chain USDC balance           |
 | `server/src/one-time-card.ts` | Issues, charges, and cancels one-time Stripe Issuing cards         |
 | `server/src/checkout-bot.ts`  | Playwright bot that recognizes and fills in any merchant's card form |

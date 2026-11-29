@@ -6,6 +6,7 @@
   "scripts": {
     "store": "tsx src/store.ts",
     "agent": "tsx src/agent-test.ts",
+    "intent": "tsx src/intent-test.ts",
     "buyer-test": "tsx src/buyer-test.ts",
     "merchants-test": "tsx src/merchants-test.ts",
     "typecheck": "tsc --noEmit"
@@ -27,7 +28,8 @@
     "express": "^5.3.0",
     "playwright": "^1.64.1",
     "stripe": "^23.0.1",
-    "viem": "^2.57.10"
+    "viem": "^2.57.10",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

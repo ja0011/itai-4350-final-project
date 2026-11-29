@@ -1,6 +1,7 @@
-// AI shopping agent: a Claude tool-use loop that can list store items, pay for x402
-// items with the CDP buyer wallet, and pay for card items with a one-time Stripe card.
-import Anthropic from "@anthropic-ai/sdk";
+// AI shopping agent: parses the request into a structured order, then runs a Claude
+// tool-use loop that can list products, pay for x402 products with the CDP buyer wallet,
+// and pay for card products with a one-time Stripe card.
+import type Anthropic from "@anthropic-ai/sdk";
 import { SpendControlError } from "@coinbase/cdp-sdk/x402";
 import {
   SPEND_PER_PAYMENT_CENTS,
@@ -10,6 +11,8 @@ import {
   formatUsd,
   listCatalog,
 } from "./catalog.js";
+import { parseIntent } from "./intent.js";
+import { MODEL, getAnthropic } from "./llm.js";
 import { buyWithOneTimeCard } from "./one-time-card.js";
 import {
   fetchWithPayment,
@@ -21,11 +24,7 @@ import {
   recordPurchase,
 } from "./wallet.js";
 
-const MODEL = "claude-sonnet-5-5";
 const MAX_TURNS = 10;
-
-let anthropic: Anthropic | undefined;
-const getAnthropic = () => (anthropic ??= new Anthropic());
 
 const tools: Anthropic.Tool[] = [
   {
@@ -117,8 +116,30 @@ async function runTool(name: string, input: Record<string, unknown>) {
   }
 }
 
-export async function runAgent(message: string) {
-  const messages: Anthropic.MessageParam[] = [{ role: "user", content: message }];
+export async function runAgent(message: string, budgetUsd: number) {
+  // Step 1: structured intent. Without a valid one, nothing is bought.
+  const parsed = await parseIntent(message, budgetUsd);
+  if (!parsed.ok) {
+    return {
+      reply: "I could not turn that request into an order, so I did not buy anything.",
+      intent: null,
+      intentAttempts: parsed.attempts.length,
+      ...(await getBalanceFields()),
+      purchases: getPurchases(),
+    };
+  }
+  const { intent } = parsed;
+  const order = { intent, intentAttempts: parsed.attempts.length };
+
+  // Step 2: the tool-use loop works from the request and the parsed order.
+  const messages: Anthropic.MessageParam[] = [
+    {
+      role: "user",
+      content:
+        `${message}\n\nParsed order: ${JSON.stringify(intent)}\n` +
+        `Budget for the whole order: ${formatUsd(Math.round(budgetUsd * 100))}`,
+    },
+  ];
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const response = await getAnthropic().messages.create({
@@ -127,7 +148,11 @@ export async function runAgent(message: string) {
       system:
         "You are a shopping agent that buys from a set of online merchants. Use the tools to look up items, " +
         "check the wallet balance, and buy what the user asks for. Never buy anything the user " +
-        'did not ask for. Prefer x402: if an item\'s method is "x402", use buy_with_x402. Use ' +
+        "did not ask for. The user message ends with the parsed order: item is what to look for, " +
+        "max_price is the most to pay for one unit in dollars, and quantity is how many to buy. " +
+        "Pick the cheapest product that matches the item and costs no more than max_price. If nothing " +
+        "matches at or under max_price, or quantity times the price is over the budget, buy nothing and say why. " +
+        'Prefer x402: if an item\'s method is "x402", use buy_with_x402. Use ' +
         'buy_with_one_time_card only for items whose method is "card". After each purchase, reply ' +
         "in two or three short sentences of plain text, with no markdown and no asterisks: what you " +
         "bought, how much it cost, which payment method you had to use and why, and the balance left. " +
@@ -148,6 +173,7 @@ export async function runAgent(message: string) {
         .join("\n");
       return {
         reply,
+        ...order,
         ...(await getBalanceFields()),
         purchases: getPurchases(),
       };
@@ -169,6 +195,7 @@ export async function runAgent(message: string) {
 
   return {
     reply: "Stopped: the agent used too many steps without finishing.",
+    ...order,
     ...(await getBalanceFields()),
     purchases: getPurchases(),
   };
