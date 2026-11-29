@@ -17,7 +17,7 @@ const BALANCE_CACHE_MS = 5_000;
 export type Purchase = {
   item: string;
   amount: string;
-  method: "x402" | "One-time card";
+  method: "x402" | "One-time card" | "Card";
 };
 
 const purchases: Purchase[] = [];

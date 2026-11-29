@@ -6,6 +6,7 @@ import { PRODUCTS, findProduct, formatUsd, productsOf, type Product } from "./ca
 import { MERCHANTS, findMerchant, type Checkout, type Merchant } from "./merchants.js";
 import { chargeAtCheckout } from "./one-time-card.js";
 import { getOrders, recordOrder } from "./orders.js";
+import { chargeStandingCard } from "./standing-card.js";
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -449,7 +450,9 @@ merchantRouter.post("/m/:merchantId/:action", async (req, res) => {
 
   try {
     const quantity = parseQuantity(req.body?.qty);
-    const result = await chargeAtCheckout({ ...parsed, productId: product.id, quantity });
+    const input = { ...parsed, productId: product.id, quantity };
+    // The card is either the baseline's reusable card or one of the one-time cards.
+    const result = (await chargeStandingCard(input, product)) ?? (await chargeAtCheckout(input));
     if (!result.approved) {
       res.status(402).send(
         resultPage(

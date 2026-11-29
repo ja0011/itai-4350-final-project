@@ -29,7 +29,7 @@ The project is being built in steps. This table is updated as each one lands.
 | 3    | Tools: `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | Done  |
 | 4    | JSONL run logs                                                    | Done  |
 | 5    | Pinned model and settings, pinned SDK versions                    | Done  |
-| 6    | Baseline agent (card form only)                                   | To do |
+| 6    | Baseline agent (card form only)                                   | Done  |
 | 7    | 50 tasks and the evaluation runner                                | To do |
 | 8    | Full docs and architecture diagram                                | To do |
 
@@ -83,6 +83,21 @@ The budget and `max_price` come from the run, which code creates. The LLM cannot
 **The one-time card lock.** Each card is locked to the order total and the merchant. The amount lock is a Stripe spending limit on the card. Stripe's card controls cannot name a single merchant, so the merchant lock is checked in `one-time-card.ts` at the point where the mock merchant charges the card; with a real card network that check belongs in Stripe's real-time authorization webhook.
 
 Under the policy, the wallet client has its own limits as a second line of defense: no x402 payment over $0.50, Base Sepolia only, and at most $50.00 for the life of the server process.
+
+## The baseline agent
+
+The full agent is compared against a baseline that can only do what a card-form-filling agent can do. It uses the same model, the same search, and the same checkout bot, so the differences are the payment paths and the policy.
+
+|                      | Full agent                                              | Baseline                                         |
+| -------------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| Tools                | `search_merchant`, `check_policy`, `pay_x402`, `issue_card` | `search_merchant`, `pay_with_card`           |
+| x402 merchants       | Pays in USDC                                            | Cannot pay                                       |
+| Card merchants       | A new one-time card per order, locked to amount and merchant | One reusable card with no locks, typed into every form |
+| Budget               | Enforced in code by `check_policy` and the guard        | A sentence in the prompt                         |
+| Caps, approved merchants | Enforced in code                                    | None                                             |
+| Intent parsing step  | Yes, validated with zod                                 | No                                               |
+
+The baseline's card is one ordinary Stripe Issuing test card that the project creates once and reuses. Like the one-time cards, its details stay in one module (`standing-card.ts`) and never reach the LLM or the logs.
 
 ## Run logs
 
@@ -182,6 +197,7 @@ All commands run from `server/`.
 | `npm run pin-test`                   | Checks that every dependency version is exact and installed as pinned, and shows the API rejecting `temperature: 0`. Does not need the store. |
 | `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
 | `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
+| `npm run baseline -- "Buy a sticker pack" 5` | The same, with the baseline agent                |
 | `npm run merchants-test`             | Checks all 50 merchants: storefronts, 402 responses, and every card checkout form. Spends nothing. |
 | `npm run buyer-test`                 | Pays for one $0.01 x402 product directly, without the LLM |
 | `npm run typecheck`                  | Type-checks the server                                   |
@@ -197,7 +213,10 @@ Start the store in one terminal, then run the other commands in another.
 | `server/src/merchant-pages.ts` | Storefronts, paid x402 endpoints, and the card checkout pages      |
 | `server/src/catalog.ts`       | Product list built from the merchants                              |
 | `server/src/orders.ts`        | Merchant-side order log                                            |
-| `server/src/agent.ts`         | Parses the intent, then runs the Claude tool-use loop              |
+| `server/src/agent.ts`         | The full agent: parses the intent, then runs the tool-use loop     |
+| `server/src/baseline.ts`      | The baseline agent: search and pay by card form only               |
+| `server/src/loop.ts`          | The Claude tool-use loop both agents share                         |
+| `server/src/standing-card.ts` | The baseline's reusable card                                       |
 | `server/src/tools.ts`         | The four tools, the per-run state, and the guard on the pay tools  |
 | `server/src/policy.ts`        | The spending policy rule engine and its limits                     |
 | `server/src/search.ts`        | Keyword search over the products                                   |

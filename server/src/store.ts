@@ -6,6 +6,7 @@ import express, { type RequestHandler } from "express";
 import { createX402Server } from "@coinbase/cdp-sdk/x402";
 import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { runAgent } from "./agent.js";
+import { runBaseline } from "./baseline.js";
 import { PRODUCTS, formatUsd } from "./catalog.js";
 import { merchantRouter } from "./merchant-pages.js";
 import { policyLimits } from "./tools.js";
@@ -77,7 +78,9 @@ app.post("/api/chat", async (req, res) => {
   }
   try {
     const taskId = typeof req.body?.taskId === "string" ? req.body.taskId : undefined;
-    res.json(await runAgent(message, budget, { taskId }));
+    // { "agent": "baseline" } runs the card-form-only baseline instead of the full agent.
+    const run = req.body?.agent === "baseline" ? runBaseline : runAgent;
+    res.json(await run(message, budget, { taskId }));
   } catch (error) {
     console.error("Agent failed:", error instanceof Error ? error.message : "unknown error");
     res.status(500).json({ error: "The agent failed. Check the server logs." });

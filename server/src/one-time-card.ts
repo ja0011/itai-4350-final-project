@@ -27,7 +27,7 @@ type CardRecord = CardLock & {
   declineReason?: string;
 };
 
-class CardFlowError extends Error {}
+export class CardFlowError extends Error {}
 
 const cardsById = new Map<string, CardRecord>();
 const cardIdsByNumber = new Map<string, string>();
@@ -38,7 +38,7 @@ const STRIPE_API_VERSION: string = "2025-06-30.basil";
 type StripeConfig = NonNullable<ConstructorParameters<typeof Stripe>[1]>;
 
 let stripe: Stripe | undefined;
-function getStripe() {
+export function getStripe() {
   if (!stripe) {
     const key = process.env.STRIPE_SECRET_KEY;
     if (!key) throw new CardFlowError("STRIPE_SECRET_KEY is not set in server/.env.");
@@ -48,7 +48,7 @@ function getStripe() {
   return stripe;
 }
 
-async function findCardholder() {
+export async function findCardholder() {
   const id = process.env.STRIPE_CARDHOLDER_ID;
   if (id) return getStripe().issuing.cardholders.retrieve(id);
   const { data } = await getStripe().issuing.cardholders.list({ status: "active", limit: 1 });
@@ -59,7 +59,7 @@ async function findCardholder() {
 }
 
 // The v2 financial account (fa_test_...) that funds the cards.
-function getFinancialAccountId() {
+export function getFinancialAccountId() {
   const id = process.env.STRIPE_FINANCIAL_ACCOUNT_ID;
   if (!id) throw new CardFlowError("STRIPE_FINANCIAL_ACCOUNT_ID is not set in server/.env.");
   return id;
@@ -67,7 +67,7 @@ function getFinancialAccountId() {
 
 // financial_account_v2 isn't in the SDK's CardCreateParams type, but the API accepts it
 // at STRIPE_API_VERSION (it's what the Dashboard sends), so it's added through this type.
-type CardCreateParamsV2 = Stripe.Issuing.CardCreateParams & { financial_account_v2: string };
+export type CardCreateParamsV2 = Stripe.Issuing.CardCreateParams & { financial_account_v2: string };
 
 async function issueCard(product: Product, quantity: number): Promise<CardRecord> {
   const financialAccountId = getFinancialAccountId();
@@ -122,7 +122,7 @@ const cancelCard = (cardId: string) => getStripe().issuing.cards.update(cardId, 
 
 // Only Stripe's and this module's error messages are passed on; anything else (e.g. a
 // Playwright error) could echo what was typed into the form, so it gets a generic message.
-const safeErrorMessage = (error: unknown) =>
+export const safeErrorMessage = (error: unknown) =>
   error instanceof Stripe.errors.StripeError || error instanceof CardFlowError ? error.message : "checkout failed";
 
 /**
@@ -174,7 +174,7 @@ export function cardLockViolation(lock: CardLock, charge: { merchantId: string; 
   return undefined;
 }
 
-type CheckoutInput = { number: string; /** MM/YY */ expiry: string; cvc: string; productId: string; quantity: number };
+export type CheckoutInput = { number: string; /** MM/YY */ expiry: string; cvc: string; productId: string; quantity: number };
 
 // Called by a merchant's checkout route with the submitted card fields.
 export async function chargeAtCheckout({ number, expiry, cvc, productId, quantity }: CheckoutInput) {

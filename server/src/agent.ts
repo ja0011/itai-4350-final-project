@@ -4,13 +4,11 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { formatUsd } from "./catalog.js";
 import { INTENT_SYSTEM, parseIntent, type Intent } from "./intent.js";
-import { AGENT_EFFORT, INTENT_EFFORT, MODEL, getAnthropic, llmSettings } from "./llm.js";
-import { createRunLog, loggableContent, type RunLog } from "./run-log.js";
+import { INTENT_EFFORT, MODEL, llmSettings } from "./llm.js";
+import { runToolLoop } from "./loop.js";
+import { createRunLog, type RunLog } from "./run-log.js";
 import { TOOLS, createRun, executeTool, policyLimits, type Run } from "./tools.js";
 import { getBalanceFields } from "./wallet.js";
-
-const MAX_TURNS = 12;
-const MAX_TOKENS = 8000;
 
 const SYSTEM = `You are a shopping agent. You buy what the user asked for from a set of online merchants, using tools.
 
@@ -132,62 +130,13 @@ async function work(message: string, budgetUsd: number, log: RunLog, onRun: (run
     },
   ];
 
-  for (let turn = 0; turn < MAX_TURNS; turn++) {
-    log.write("llm_request", {
-      purpose: "agent",
-      turn,
-      model: MODEL,
-      max_tokens: MAX_TOKENS,
-      effort: AGENT_EFFORT,
-      // The system prompt and tool definitions are the same on every turn.
-      ...(turn === 0 ? { system: SYSTEM, tools: TOOLS } : { systemAndTools: "same as turn 0" }),
-      messages: messages.map((m) => ({ role: m.role, content: loggableContent(m.content) })),
-    });
-    const requestedAt = Date.now();
-    const response = await getAnthropic().messages.create({
-      model: MODEL,
-      max_tokens: MAX_TOKENS,
-      output_config: { effort: AGENT_EFFORT },
+  return done(
+    await runToolLoop({
+      log,
       system: SYSTEM,
       tools: TOOLS,
       messages,
-    });
-    log.write("llm_response", {
-      purpose: "agent",
-      turn,
-      stopReason: response.stop_reason,
-      content: loggableContent(response.content),
-      usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
-      durationMs: Date.now() - requestedAt,
-    });
-    messages.push({ role: "assistant", content: response.content });
-
-    if (response.stop_reason !== "tool_use") {
-      return done(
-        response.content
-          .filter((block): block is Anthropic.TextBlock => block.type === "text")
-          .map((block) => block.text)
-          .join("\n"),
-      );
-    }
-
-    const results: Anthropic.ToolResultBlockParam[] = [];
-    for (const block of response.content) {
-      if (block.type !== "tool_use") continue;
-      log.write("tool_call", { turn, toolUseId: block.id, name: block.name, input: block.input });
-      const calledAt = Date.now();
-      try {
-        const output = await executeTool(run, block.name, block.input as Record<string, unknown>);
-        log.write("tool_result", { toolUseId: block.id, name: block.name, output, durationMs: Date.now() - calledAt });
-        results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(output) });
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : "unknown error";
-        log.write("tool_result", { toolUseId: block.id, name: block.name, error: detail, durationMs: Date.now() - calledAt });
-        results.push({ type: "tool_result", tool_use_id: block.id, content: `Tool failed: ${detail}`, is_error: true });
-      }
-    }
-    messages.push({ role: "user", content: results });
-  }
-
-  return done("Stopped: the agent used too many steps without finishing.");
+      execute: (name, input) => executeTool(run, name, input),
+    }),
+  );
 }

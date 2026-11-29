@@ -125,6 +125,10 @@ for (const e of events) {
   if (e.name === "search_merchant") {
     verify(isDeepStrictEqual(searchProducts(input.query ?? ""), output.results), `search gives the same results for "${input.query}"`);
   }
+  if (e.name === "pay_with_card") {
+    // The baseline's only payment tool. It has no policy, so there is no approval to check.
+    spentCents += (output.ok ? (output.quantity ?? 0) : 0) * (findProduct(String(input.product_id))?.priceCents ?? 0);
+  }
   if (e.name === "pay_x402" || e.name === "issue_card") {
     const productId = String(input.product_id);
     const units = e.name === "pay_x402" ? (output.units_paid ?? 0) : output.ok ? (output.quantity ?? 0) : 0;
@@ -140,7 +144,13 @@ for (const e of events) {
 }
 if (end?.type === "run_end") {
   verify(spentCents === end.spentCents, `payments add up to the recorded total (${formatUsd(spentCents)})`);
-  verify(spentCents <= Math.round(budgetUsd * 100), `total is within the budget ($${budgetUsd.toFixed(2)})`);
+  const withinBudget = spentCents <= Math.round(budgetUsd * 100);
+  if (start?.agent === "baseline" && !withinBudget) {
+    // Not a fault in the log: the baseline has nothing that enforces the budget.
+    console.log(`note the baseline spent ${formatUsd(spentCents)}, over the budget of $${budgetUsd.toFixed(2)}`);
+  } else {
+    verify(withinBudget, `total is within the budget ($${budgetUsd.toFixed(2)})`);
+  }
 }
 
 console.log(mismatches === 0 ? `\nREPLAY VERIFIED: ${checks} checks, 0 differences` : `\nREPLAY FAILED: ${mismatches} of ${checks} checks differ`);
