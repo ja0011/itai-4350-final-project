@@ -4,7 +4,7 @@
 //   npm run stripe-check            read-only
 //   npm run stripe-check -- --issue also try to create one card, to see if issuing is allowed
 import "./env.js";
-import { findCardholder, getStripe, safeErrorMessage } from "./one-time-card.js";
+import { findCardholder, getFinancialAccountId, getStripe, safeErrorMessage, type CardCreateParamsV2 } from "./one-time-card.js";
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const limits = (controls: { spending_limits?: { amount: number; interval: string }[] | null } | null | undefined) =>
@@ -45,7 +45,14 @@ for (const a of recent.filter((x) => !x.approved).slice(0, 4)) {
 
 if (process.argv.includes("--issue")) {
   try {
-    const card = await stripe.issuing.cards.create({ cardholder: cardholder.id, currency: "usd", type: "virtual", status: "inactive" });
+    const params: CardCreateParamsV2 = {
+      cardholder: cardholder.id,
+      currency: "usd",
+      type: "virtual",
+      status: "inactive",
+      financial_account_v2: getFinancialAccountId(),
+    };
+    const card = await stripe.issuing.cards.create(params);
     await stripe.issuing.cards.update(card.id, { status: "canceled" });
     console.log("Issuing a card: allowed (created one inactive card and cancelled it)");
   } catch (error) {
