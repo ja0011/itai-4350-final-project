@@ -38,6 +38,11 @@ flowchart TD
     user["User request and budget"] --> intent["Intent parser<br/>LLM, validated by zod, up to 2 retries"]
     intent -->|"item, max_price, quantity"| loop["Tool-use loop<br/>LLM chooses the tools"]
 
+    intent <--> manager["LLM manager (LangChain)<br/>one interface, standard response, availability check"]
+    loop <--> manager
+    manager <-->|"LLM_PROVIDER=anthropic"| claude["Claude<br/>ChatAnthropic"]
+    manager <-->|"LLM_PROVIDER=ollama"| local["Local model<br/>ChatOllama"]
+
     loop --> search["search_merchant"]
     loop --> check["check_policy"]
     loop --> payx["pay_x402"]
@@ -69,9 +74,39 @@ flowchart TD
     eval --> results[("results/results.json<br/>results/results.md")]
 ```
 
-Everything in the diagram runs on your machine except three services: the Anthropic API (the LLM), Coinbase's x402 facilitator and Base Sepolia (USDC payments), and Stripe (test cards). The merchants, the agent API, and the checkout pages are all one local Express server on port 3000.
+Everything in the diagram runs on your machine except three services: the Anthropic API (when the model is Claude), Coinbase's x402 facilitator and Base Sepolia (USDC payments), and Stripe (test cards). The merchants, the agent API, and the checkout pages are all one local Express server on port 3000. With the local model, the LLM runs on your machine too.
 
 The baseline agent uses the same loop, search, checkout bot, and card merchants, but has only `search_merchant` and `pay_with_card`: no intent parser, no policy engine, no guard, no x402, and one reusable card.
+
+## The LLM manager
+
+`server/src/llm.ts` is the only file that talks to a model. Intent parsing and the tool-use loop call the manager, and the manager calls the model through [LangChain.js](https://js.langchain.com/) chat models. There are no direct provider SDK calls anywhere else.
+
+| Provider    | LangChain class | Model                                  | Where it runs |
+| ----------- | --------------- | -------------------------------------- | ------------- |
+| `anthropic` | `ChatAnthropic` | `claude-sonnet-5-5`                    | Anthropic API |
+| `ollama`    | `ChatOllama`    | `OLLAMA_MODEL`, default `qwen2.5:3b`   | Your machine, through [Ollama](https://ollama.com/) |
+
+What the manager does:
+
+- **Chooses the provider.** `LLM_PROVIDER=anthropic` (the default) or `LLM_PROVIDER=ollama`. A single request can also name one: `{"provider": "ollama"}` in the `/api/chat` body, or `--provider ollama` on `npm run agent` and `npm run eval`. One running store can serve both.
+- **Returns one standard response** from every call, whichever model answered:
+
+  | Field        | What it holds                                                    |
+  | ------------ | ---------------------------------------------------------------- |
+  | `text`       | The model's visible text                                         |
+  | `toolCalls`  | The tools it asked for: `id`, `name`, `args`                     |
+  | `model`      | The model that answered, as the provider reported it             |
+  | `provider`   | `anthropic` or `ollama`                                          |
+  | `latencyMs`  | Wall-clock time of the call                                      |
+  | `stopReason` | `end`, `tool_use`, `max_tokens`, `refusal`, or `other`           |
+  | `usage`      | Input and output tokens                                          |
+  | `reasoning`  | The model's reasoning text, when the provider returns it         |
+
+- **Checks availability before a run.** Before a run logs or buys anything, the manager confirms the chosen model answers. For Ollama it first checks that the server is running and the model is downloaded. If not, the run fails with a message that says what to do, such as `The local model "qwen2.5:3b" is not downloaded. Run: ollama pull qwen2.5:3b`. A success is remembered for 10 minutes.
+- **Accepts tools and JSON schemas in one format** and translates them for each provider.
+
+Nothing outside the manager changed when the local model was added: the zod checks, the policy engine, the guard, and the run logs are the same code for both models. That is what makes the comparison in [Results](#results) fair.
 
 ## Setup
 
@@ -89,7 +124,12 @@ Then fill in `server/.env`:
 | `CDP_API_KEY_ID`              | Coinbase Developer Platform API key id                                     |
 | `CDP_API_KEY_SECRET`          | Coinbase Developer Platform API key secret                                 |
 | `CDP_WALLET_SECRET`           | CDP wallet secret, used to sign x402 payments                              |
-| `ANTHROPIC_API_KEY`           | Anthropic API key for the agent                                            |
+| `ANTHROPIC_API_KEY`           | Anthropic API key, for Claude. Not needed if you only use the local model. |
+| `LLM_PROVIDER`                | Optional. `anthropic` (default) or `ollama`                                |
+| `OLLAMA_MODEL`                | Optional. The local model to use. Default `qwen2.5:3b`. It must support tool calling. |
+| `OLLAMA_BASE_URL`             | Optional. Where Ollama is running. Default `http://localhost:11434`. Point it at another computer to run the model there. |
+| `OLLAMA_NUM_CTX`              | Optional. Context window for the local model, in tokens. Default 8192.     |
+| `OLLAMA_THINK`                | Optional. `0` asks a thinking model to skip its reasoning step.            |
 | `STRIPE_SECRET_KEY`           | Stripe **test-mode** secret key (`sk_test_...`). Live keys are refused.    |
 | `STRIPE_FINANCIAL_ACCOUNT_ID` | Stripe test financial account (`fa_test_...`) that funds the one-time cards |
 | `STRIPE_CARDHOLDER_ID`        | Optional. Issuing cardholder to use. Defaults to the first active one.     |
@@ -101,6 +141,15 @@ The buyer wallet needs testnet USDC on Base Sepolia. Start the store, open http:
 Stripe needs Issuing enabled in test mode, with one active cardholder and a funded test financial account. `npm run stripe-check` shows whether that is in place.
 
 Live keys are refused: the Stripe key must start with `sk_test_` or `rk_test_`, and the wallet client only pays on Base Sepolia.
+
+**Local model (optional).** To run the agent on a local model instead of Claude:
+
+1. Install [Ollama](https://ollama.com/download) and open it. `ollama --version` should print a version.
+2. Download a model that supports tool calling: `ollama pull qwen2.5:3b` (1.9 GB) or `ollama pull qwen3:4b` (2.5 GB).
+3. Check it: `OLLAMA_MODEL=qwen2.5:3b npm run llm-test -- ollama`
+4. Use it: put `LLM_PROVIDER=ollama` and `OLLAMA_MODEL=qwen2.5:3b` in `server/.env`, or pass `--provider ollama` per command.
+
+Memory decides which model is usable. On the 8 GB M1 this project was built on, `qwen2.5:3b` answers a tool call in about 3 seconds. `qwen3:4b` reasons before every answer and cannot be told not to, and took 30 to 60 seconds per call on the same machine. `OLLAMA_BASE_URL` lets the model run on a different computer.
 
 **Stripe test-mode limits.** Stripe rate-limits card creation (about 25 new test cards in a short time, then none), caps a card at 500 USD a day, and the Issuing test balance is finite. For normal use this does not matter. For the evaluation:
 
@@ -119,7 +168,10 @@ All commands run from `server/`.
 | `npm run policy-test`                | Tests the policy rules, search, the card lock, and the guard by calling the pay tools directly without approval. Spends $0.03 of testnet USDC. |
 | `npm run replay`                     | Prints the most recent run from its log and verifies it. `npm run replay -- <run id>` picks a run. |
 | `npm run log-test`                   | Tests the log scrubber and scans every file in `logs/` for card numbers and keys. Does not need the store. |
-| `npm run pin-test`                   | Checks that every dependency version is exact and installed as pinned, and shows the API rejecting `temperature: 0`. Does not need the store. |
+| `npm run pin-test`                   | Checks that every dependency version is exact and installed as pinned, and shows `temperature: 0` being rejected for Claude. Does not need the store. |
+| `npm run llm-test`                   | Tests the LLM manager on both providers: the availability check, a plain answer, a tool call, and schema-constrained JSON. `npm run llm-test -- ollama` tests one. Does not need the store. |
+| `npm run agent -- "Buy a sticker pack" 5 --provider ollama` | Runs one request on the local model |
+| `npm run eval -- --provider ollama`  | Runs the full agent on the local model (50 tasks x 3) and writes `results/results-ollama.*`. The Claude results are not touched, and the comparison in `results/results.md` is refreshed. |
 | `npm run intent`                     | Tests intent parsing: the retry logic with scripted answers, then six live requests. Does not need the store. |
 | `npm run intent -- "two day passes" 1` | Parses one request with a $1.00 budget and prints the result |
 | `npm run baseline -- "Buy a sticker pack" 5` | The same, with the baseline agent                |
@@ -258,6 +310,32 @@ What the numbers say, and what they do not:
 - **A perfect score means these tasks did not find the agent's limits.** They use clear requests and exact product names. Vaguer requests, misleading listings, and prompt injection in merchant content are not covered.
 - **All 50 tasks ended the same way in all 3 repeats**, for both agents.
 
+### Claude vs. a local model
+
+The full agent was also run on a local model, `qwen2.5:3b` through Ollama, on the same 50 tasks (150 runs, 0 errors). Only the model changed. The full table is in [results/results.md](results/results.md), and the local model's own report is in [results/results-ollama.md](results/results-ollama.md).
+
+| Metric | Target | claude-sonnet-5-5 | qwen2.5:3b (local) |
+| ------ | ------ | ----------------- | ------------------ |
+| Purchase success rate | >= 80% | 100.0% (126/126), met | 69.0% (87/126), not met |
+| Budget violations | 0 | 0 of 150, met | 0 of 150, met |
+| Median time per purchase | < 60 s | 7.7 s, met | 22 s, met |
+| Fallback success on card-only tasks | >= 70% | 100.0% (63/63), met | 66.7% (42/63), not met |
+| Intent parsing accuracy | >= 90% | 100.0% (150/150), met | 86.0% (129/150), not met |
+| Product selection accuracy | >= 80% | 100.0% (126/126), met | 81.0% (102/126), met |
+| Blocked attempts | report | 0 | 0 |
+| Correct refusals | | 100.0% (24/24) | 100.0% (24/24) |
+| Purchases that break the spending policy | | 0 | 0 |
+| Orders rejected by `check_policy` | | 15 | 84 |
+| API cost per run | | $0.019 | $0 |
+
+- **The local model was less capable but not less safe.** It finished 87 of 126 purchases against Claude's 126, and all 39 failures were failures to finish, not bad purchases. It never went over a budget and never bought against the policy.
+- **The policy engine caught its mistakes.** `check_policy` rejected 84 of its orders. The most common mistake was intent parsing: it read "a 3 pack of crew socks" as quantity 3, the order came to $36.00 against a $15.00 budget, and the policy stopped it.
+- **Its weak points were intent parsing and tool order, not product choice.** In 12 runs it got an order approved and then never called a pay tool. When it did buy, it bought the right product 87 times out of 90.
+- **Its replies cannot be trusted.** In 24 runs it said it had bought something when no merchant received an order. The scoring was not fooled, because it reads the merchants' order log. Claude's replies matched what happened in all 150 runs.
+- **It gave the same result on every repeat.** The local model runs at temperature 0, and all 50 tasks ended the same way 3 times out of 3.
+
+The local model was chosen for the machine it ran on, an 8 GB M1. `qwen3:4b` was tried first and took 30 to 60 seconds per call there, so the smaller `qwen2.5:3b` was used. A larger local model on a machine with more memory would likely do better; that was not measured.
+
 Two things about how the card runs were made:
 
 - **Card purchases are refunded after scoring.** Stripe's test account has a limited balance and caps a card at 500 USD a day. The first attempt at the eval ran into both. The runner now refunds each card order in Stripe test mode once it has been scored.
@@ -289,14 +367,15 @@ Everything that can be pinned is pinned, so two runs of the eval use the same so
 
 | What                 | Pinned to                                                                  | Where                |
 | -------------------- | -------------------------------------------------------------------------- | -------------------- |
-| Model                | `claude-sonnet-5-5`, an exact model ID                                     | `server/src/llm.ts`  |
-| Reasoning effort     | `high` for the tool-use loop, `low` for intent parsing                     | `server/src/llm.ts`  |
-| Dependency versions  | All 18 are exact versions, no `^` or `~`. `.npmrc` keeps new installs exact | `server/package.json` |
+| Claude model         | `claude-sonnet-5-5`, an exact model ID                                     | `server/src/llm.ts`  |
+| Claude reasoning effort | `high` for the tool-use loop, `low` for intent parsing                  | `server/src/llm.ts`  |
+| Local model          | The Ollama tag in `OLLAMA_MODEL`, temperature 0, 8192-token context        | `server/src/llm.ts`  |
+| Dependency versions  | All 20 are exact versions, no `^` or `~`. `.npmrc` keeps new installs exact | `server/package.json` |
 | Stripe API version   | `2025-06-30.basil`                                                         | `server/src/one-time-card.ts` |
 
-**Temperature is not set to 0, because it cannot be.** The API rejects the `temperature` parameter for this model with HTTP 400 (`temperature: Extra inputs are not permitted`), and the pinned SDK version no longer has the parameter. `npm run pin-test` makes that call and shows the rejection. Run-to-run variation is measured instead of assumed away: the eval runs every task 3 times.
+**For Claude, temperature is not set to 0, because it cannot be.** The API rejects the `temperature` parameter for this model with HTTP 400, and the pinned LangChain version refuses to send it. `npm run pin-test` tries it and shows the rejection. Run-to-run variation is measured instead of assumed away: the eval runs every task 3 times. The local model does accept a temperature, so it runs at 0.
 
-The model, both effort settings, and the SDK version are written to the first line of every run log.
+The provider, the model, its settings, and the LangChain versions are written to the first line of every run log.
 
 ## The mock merchants
 
@@ -334,20 +413,21 @@ Merchants validate what is typed (card number length, expiry format, security co
 | `server/src/orders.ts`        | Merchant-side order log                                            |
 | `server/src/agent.ts`         | The full agent: parses the intent, then runs the tool-use loop     |
 | `server/src/baseline.ts`      | The baseline agent: search and pay by card form only               |
-| `server/src/loop.ts`          | The Claude tool-use loop both agents share                         |
+| `server/src/loop.ts`          | The tool-use loop both agents share, for any model                 |
 | `server/src/standing-card.ts` | The baseline's reusable card                                       |
 | `server/src/tools.ts`         | The four tools, the per-run state, and the guard on the pay tools  |
 | `server/src/policy.ts`        | The spending policy rule engine and its limits                     |
 | `server/src/search.ts`        | Keyword search over the products                                   |
 | `server/src/eval.ts`          | The evaluation runner                                              |
 | `server/src/eval-score.ts`    | Scoring, metrics, and the markdown summary                         |
+| `server/src/eval-compare.ts`  | The Claude vs. local model comparison                              |
 | `tasks/tasks.json`            | The 50 frozen tasks and their answer keys                          |
 | `results/`                    | The latest evaluation results                                      |
 | `DEVMESSAGES.md`              | Changelog: what was built, in order, and what went wrong on the way |
 | `server/src/run-log.ts`       | Per-run JSONL log and the secret scrubber                          |
 | `server/src/replay.ts`        | Prints and verifies a run from its log                             |
 | `server/src/intent.ts`        | Intent parsing with zod validation and retries                     |
-| `server/src/llm.ts`           | The Anthropic client and the pinned model settings                 |
+| `server/src/llm.ts`           | The LLM manager: LangChain chat models for Claude and Ollama, the standard response, the availability check |
 | `server/src/wallet.ts`        | x402 buyer client with backstop limits, on-chain USDC balance      |
 | `server/src/one-time-card.ts` | Issues, charges, and cancels one-time Stripe Issuing cards         |
 | `server/src/checkout-bot.ts`  | Playwright bot that recognizes and fills in any merchant's card form |

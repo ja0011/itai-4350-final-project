@@ -140,6 +140,63 @@ Result of the full run (300 runs, 0 errors):
 - Pushed `main` to GitHub.
 - Renamed the GitHub repo to `itai-4350-final-project`, and the tag that saves the hackathon version to `hackathon-version`.
 
+## Second round: LangChain, Ollama, and an LLM manager
+
+Added on 2026-11-29 and 2026-11-30, after the nine steps above. The goal was to run the same agent on a local model and compare it with Claude.
+
+### Setup check
+
+- Ollama 0.34.4 was already installed. The Mac is an Apple M1 with 8 GB of RAM, which decided everything that follows.
+- First choice of model: `qwen3:4b` (2.5 GB), the strongest small model that supports tool calling.
+
+### The LLM manager
+
+- `llm.ts` was rewritten as an LLM manager built on LangChain.js: `ChatAnthropic` for Claude and `ChatOllama` for the local model.
+- The provider is chosen with `LLM_PROVIDER` (`anthropic` by default, or `ollama`) and `OLLAMA_MODEL`. A single request can also name a provider, so one running store serves both.
+- Every call returns one standard response: text, tool calls, model, provider, latency, stop reason, token usage, and reasoning when the provider gives it.
+- An availability check runs before each run: is Ollama running, is the model downloaded, does the model answer. A failure stops the run with a message that says what to do.
+- `intent.ts` and `loop.ts` now call the manager only. The direct Anthropic SDK dependency was removed from `package.json`; no file outside `llm.ts` talks to a model.
+- Not changed: the zod checks, the policy engine, the guard, and the run-log event types. The log gained fields (provider, latency, usage on intent calls) but lost none.
+- `npm run llm-test` tests the manager on both providers.
+
+### Claude through the new path
+
+Six tasks were run with Claude through LangChain and compared with the earlier results: same parsed intent, same purchase, same selected product, same policy rejections, and the same number of tool calls on 6 of 6. The full Claude evaluation was not repeated.
+
+### What went wrong with the local model
+
+- **`qwen3:4b` was too slow on this machine.** The first load took about two minutes and timed out once. After that, a single tool call took 30 to 60 seconds, because the model reasons before every answer and generates about 5 tokens a second here.
+- **Its reasoning step could not be switched off.** Ollama's `think: false` option moved the reasoning text into the visible answer instead of removing it. The same number of tokens was generated either way.
+- A 150-run evaluation at that speed would have taken roughly ten hours, so the model was changed to `qwen2.5:3b` (1.9 GB). It has no reasoning step and answers a tool call in about 3 seconds on the same machine.
+- The built-in `fetch` gives up after five minutes, which a slow local run can exceed. The eval runner now uses a request with no time limit.
+
+### The local-model evaluation
+
+- `npm run eval -- --provider ollama` runs the full agent on the local model and writes `results/results-ollama.json` and `results/results-ollama.md`. The Claude results are not touched.
+- `eval-compare.ts` builds the "Claude vs. local model" section of `results/results.md` from the two results files. The written analysis is kept in `results/comparison-notes.md`.
+- Card purchases were refunded after scoring, as before.
+
+Result: 150 runs, 0 errors, about 55 minutes.
+
+| Metric | Target | claude-sonnet-5-5 | qwen2.5:3b |
+| --- | --- | --- | --- |
+| Purchase success rate | >= 80% | 100.0% (126/126) | 69.0% (87/126) |
+| Budget violations | 0 | 0 of 150 | 0 of 150 |
+| Median time per purchase | < 60 s | 7.7 s | 22 s |
+| Fallback success on card-only tasks | >= 70% | 100.0% (63/63) | 66.7% (42/63) |
+| Intent parsing accuracy | >= 90% | 100.0% (150/150) | 86.0% (129/150) |
+| Product selection accuracy | >= 80% | 100.0% (126/126) | 81.0% (102/126) |
+| Blocked attempts | report | 0 | 0 |
+| Orders rejected by `check_policy` | | 15 | 84 |
+| API cost per run | | $0.019 | $0 |
+
+What it shows:
+
+- The local model missed three of the six targets, and every miss was a failure to finish a purchase. It caused no budget violation and no purchase against the policy.
+- The policy engine did its job: it rejected 84 of the local model's orders. Fifteen failed runs began with a wrong intent, such as a pack size read as a quantity, and ended at `check_policy`.
+- In 12 runs the model got an order approved and then never called a pay tool. In 24 runs its final message claimed a purchase that no merchant received.
+- The guard was still never triggered. The local model made many mistakes, but paying without an approval was not one of them.
+
 ## Things that are different from the original plan
 
 | Planned | What was built | Why |
@@ -149,6 +206,7 @@ Result of the full run (300 runs, 0 errors):
 | Card locked to amount and merchant | Amount lock is Stripe's. Merchant lock is checked in this project's code | Stripe card controls cannot name one merchant |
 | Replay a run | Re-checks the recorded run with current code | Re-calling the model or re-paying would not reproduce the run |
 | Card purchases stay charged | Refunded in test mode after scoring | Stripe's test balance and 500 USD daily card limit |
+| Local model `qwen3:4b` | `qwen2.5:3b` | On an 8 GB M1, `qwen3:4b` took 30 to 60 seconds per call and its reasoning step could not be turned off |
 
 ## What the results do and do not show
 

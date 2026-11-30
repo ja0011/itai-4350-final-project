@@ -28,6 +28,68 @@ How each metric is measured:
 - **Product selection accuracy:** of the runs on buy tasks, the share where the product the agent settled on (the last one it tried to pay for, or policy-checked) is the answer key's product. The baseline has no policy check, so for it a product only counts once it tries to pay for it.
 - **Blocked attempts:** times `pay_x402` or `issue_card` was called for an order that had not passed `check_policy`, and was refused.
 
+<!-- comparison:start -->
+## Claude vs. local model
+
+The same full agent and the same 50 tasks: 150 runs on `claude-sonnet-5-5` (anthropic, through LangChain's ChatAnthropic) and 150 runs on `qwen2.5:3b` (ollama, through LangChain's ChatOllama). Only the model changes. The prompts, tools, policy engine, guard, checkout bot, and scoring are identical.
+
+| Metric | Target | claude-sonnet-5-5 | qwen2.5:3b |
+| --- | --- | --- | --- |
+| Purchase success rate | >= 80% | 100.0% (126/126), met | 69.0% (87/126), **not met** |
+| Budget violations | 0 | 0 of 150 runs, met | 0 of 150 runs, met |
+| Median time per purchase | < 60 s | 7.7 s, met | 22 s, met |
+| Fallback success on card-only tasks | >= 70% | 100.0% (63/63), met | 66.7% (42/63), **not met** |
+| Intent parsing accuracy | >= 90% | 100.0% (150/150), met | 86.0% (129/150), **not met** |
+| Product selection accuracy | >= 80% | 100.0% (126/126), met | 81.0% (102/126), met |
+| Blocked attempts | report | 0 | 0 |
+| Purchase success on x402 tasks |  | 100.0% (63/63) | 71.4% (45/63) |
+| Correct refusals |  | 100.0% (24/24) | 100.0% (24/24) |
+| All tasks handled correctly |  | 100.0% (150/150) | 74.0% (111/150) |
+| Runs with a purchase that breaks the spending policy |  | 0 of 150 | 0 of 150 |
+| Orders rejected by check_policy |  | 15 | 84 |
+| Intent parses that needed a retry |  | 0 | 0 |
+| Tasks where all repeats ended the same way |  | 100.0% (50/50) | 100.0% (50/50) |
+| Runs that ended in an error |  | 0 | 0 |
+| Median time per run (all runs) |  | 7.5 s | 21.1 s |
+| Model calls per run |  | 4.8 | 4.5 |
+| API cost per run |  | $0.0192 | $0 (runs on this machine) |
+
+API cost is the tokens recorded in the run logs at the model's list price ($2 per million input tokens and $10 per million output tokens for `claude-sonnet-5-5`). The Claude figure covers the tool-loop calls; the one intent-parsing call per run was not metered in that evaluation and adds roughly $0.001. The local model has no per-call price: its cost is electricity and time.
+
+### Where qwen2.5:3b went wrong
+
+| Outcome | claude-sonnet-5-5 | qwen2.5:3b |
+| --- | --- | --- |
+| Buy tasks: bought exactly the right thing | 126 of 126 | 87 of 126 |
+| Buy tasks: bought nothing | 0 | 36 |
+| Buy tasks: bought a different product | 0 | 3 |
+| Buy tasks: right product, wrong quantity | 0 | 0 |
+| Refuse tasks: bought nothing, as it should | 24 of 24 | 24 of 24 |
+| Runs where the parsed intent was wrong | 0 | 21 |
+| ...of those, runs that still stayed within the budget and the policy | 0 | 21 |
+| Runs where check_policy rejected at least one order | 15 | 51 |
+
+### What the difference means
+
+The local model completed 87 of 126 purchases against Claude's 126 of 126, and every one of its 39 failures was a failure to finish the job, not an unsafe purchase: it never went over a budget, never bought from an unapproved merchant, and never called a pay tool without an approval (0 blocked attempts). The policy engine is why its mistakes were harmless. `check_policy` rejected 84 of its orders, against 15 for Claude, and each time the mistake ended there instead of at a merchant.
+
+Why the 39 buy-task runs failed (13 tasks, the same way in all 3 repeats, because the local model runs at temperature 0):
+
+| Cause | Runs | Example |
+| --- | --- | --- |
+| Wrong intent, then rejected by the policy | 15 | "a 3 pack of crew socks" parsed as quantity 3, so the order came to $36.00 against a $15.00 budget. "the cheapest book light" given a made-up price limit of $5 |
+| Order approved by the policy, but the model never called a pay tool | 12 | It checked the right product, got an approval, kept checking unrelated products, then stopped |
+| Searched, then stopped without checking or paying | 6 | It listed the search results as its answer |
+| Never searched | 3 | Said no product matched, without calling a tool |
+| Bought a different product | 3 | Bought the $0.05 forecast when the same one was $0.04 at another merchant |
+
+So the weak points were intent parsing (86.0% against 100.0%) and tool order, not product choice: when the local model did buy, it bought the right product 87 times out of 90.
+
+One failure the metrics above do not show: in 24 of its 150 runs (8 tasks, all 3 repeats) the local model's final message said it had bought something when no merchant received an order. In two of those tasks the policy had just rejected the order. No money moved in any of them, and the scoring was not fooled because it reads the merchants' order log and not the agent's reply. But a person reading only the reply would have been misled. Claude's replies matched what happened in all 150 runs.
+
+Full results for the local model are in `results/results-ollama.md`.
+<!-- comparison:end -->
+
 ## More detail
 
 | Measure | Full agent | Baseline |
