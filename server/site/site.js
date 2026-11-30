@@ -1,3 +1,18 @@
+const STATIC_SITE = false;
+
+const STATIC_DATA = {
+  "/api/demo/results": "data/results.json",
+  "/api/demo/merchants": "data/merchants.json",
+  "/api/demo/orders": "data/orders.json",
+  "/api/demo/config": "data/config.json",
+  "/api/demo/recorded": "data/runs.json",
+};
+
+function pageLink(path) {
+  if (!STATIC_SITE) return path;
+  return path === "/" ? "index.html" : path.slice(1) + ".html";
+}
+
 const NAV = [
   ["/app", "Try it"],
   ["/proposal", "Proposal"],
@@ -10,7 +25,7 @@ function esc(value) {
 }
 
 function getJson(url) {
-  return fetch(url).then((response) => response.json());
+  return fetch(STATIC_SITE ? (STATIC_DATA[url.split("?")[0]] ?? url) : url).then((response) => response.json());
 }
 
 function methodTag(method) {
@@ -23,14 +38,15 @@ function ratioText(r) {
 }
 
 (function chrome() {
-  const here = location.pathname.replace(/\/$/, "") || "/";
+  const file = location.pathname.split("/").pop().replace(/\.html$/, "");
+  const here = STATIC_SITE ? (file === "" || file === "index" ? "/" : "/" + file) : location.pathname.replace(/\/$/, "") || "/";
   const nav = document.getElementById("nav");
   if (nav) {
     nav.outerHTML =
       `<header class="nav${document.body.classList.contains("landing") ? " on-dark" : ""}"><div class="wrap">` +
-      '<a class="brand" href="/">Shopping Agent</a>' +
+      `<a class="brand" href="${pageLink("/")}">Shopping Agent</a>` +
       '<nav class="nav-links" aria-label="Site">' +
-      NAV.map(([href, label]) => `<a href="${href}"${here === href ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("") +
+      NAV.map(([href, label]) => `<a href="${pageLink(href)}"${here === href ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("") +
       "</nav></div></header>";
   }
 })();

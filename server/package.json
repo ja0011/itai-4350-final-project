@@ -6,6 +6,7 @@
   "scripts": {
     "store": "tsx src/store.ts",
     "store:eval": "ONE_TIME_CARD_MODE=pool tsx src/store.ts",
+    "site:build": "tsx src/site-build.ts",
     "agent": "tsx src/agent-test.ts",
     "baseline": "tsx src/agent-test.ts --baseline",
     "eval": "tsx src/eval.ts",

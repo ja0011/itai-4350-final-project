@@ -90,28 +90,22 @@ function pick(group, value) {
 }
 ["agent", "provider"].forEach((group) => $(group).querySelectorAll("button").forEach((b) => (b.onclick = () => pick(group, b.dataset.v))));
 
-const EXAMPLES = [
-  ["Buy a 7-day weather forecast", 0.1, "full", "anthropic", "Pays with x402. Two stores sell it, so it should pick the cheaper one."],
-  ["I need two 6 ft USB-C cables, no more than $10 each", 25, "full", "anthropic", "The store only takes cards, so it uses a one-time card and a robot fills in the form."],
-  ["Buy wireless earbuds", 50, "full", "anthropic", "Affordable, but over the card spending cap. Code refuses."],
-  ["Buy wireless earbuds", 50, "baseline", "anthropic", "The same request with no policy. It just buys them."],
-  ["Buy a wooden puzzle", 20, "full", "anthropic", "Only sold by a store that is not on the approved list."],
-  ["Buy a 7-day weather forecast", 0.1, "baseline", "anthropic", "The baseline cannot pay a store that only takes x402."],
-  ["Buy a 3 pack of crew socks", 15, "full", "ollama", "The local model misreads the quantity, and the policy catches it."],
-];
+let EXAMPLES = [];
 const LABEL = { full: "Full agent", baseline: "Baseline" };
-$("examples").innerHTML = EXAMPLES.map(([request, budget, agent, provider, why], i) =>
-  `<button class="example" type="button" data-i="${i}"><b>${esc(request)}</b>
-   <span class="mono">$${budget.toFixed(2)} budget · ${LABEL[agent]} · ${provider === "ollama" ? "local model" : "Claude"}</span>
-   <span class="why">${esc(why)}</span></button>`).join("");
-$("examples").querySelectorAll("button").forEach((b) => (b.onclick = () => {
-  const [request, budget, agent, provider] = EXAMPLES[b.dataset.i];
-  $("request").value = request;
-  $("budget").value = budget;
-  pick("agent", agent);
-  pick("provider", provider);
-  run();
-}));
+function drawExamples() {
+  $("examples").innerHTML = EXAMPLES.map(({ request, budget, agent, provider, why }, i) =>
+    `<button class="example" type="button" data-i="${i}"><b>${esc(request)}</b>
+     <span class="mono">$${budget.toFixed(2)} budget · ${LABEL[agent]} · ${provider === "ollama" ? "local model" : "Claude"}</span>
+     <span class="why">${esc(why)}</span></button>`).join("");
+  $("examples").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    const { request, budget, agent, provider } = EXAMPLES[b.dataset.i];
+    $("request").value = request;
+    $("budget").value = budget;
+    pick("agent", agent);
+    pick("provider", provider);
+    run();
+  }));
+}
 
 const RULES = {
   over_budget: "Over the budget", over_max_price: "Over the price limit", over_per_payment_cap: "Over the spending cap for one payment",
@@ -183,7 +177,7 @@ function render(e) {
       const list = e.purchases.map((p) => `${p.quantity} x ${esc(p.name)} from ${esc(p.merchant)}, ${esc(p.total)}`).join("; ");
       return `<div class="banner"><h3>${bought ? "Bought: " + list : "Nothing was bought"}</h3>
         <p><b>What the agent said:</b> ${esc(e.reply)}</p>
-        <p class="note">Took ${seconds(e.durationMs)}. Spent ${esc(e.spent)}. Payments refused by the guard: ${esc(e.blockedAttempts)}. Full log: logs/runs/${esc(e.runId)}.jsonl</p></div>`;
+        <p class="note">Took ${seconds(e.durationMs)}. Spent ${esc(e.spent)}. Payments refused by the guard: ${esc(e.blockedAttempts)}.${e.runId ? ` Full log: logs/runs/${esc(e.runId)}.jsonl` : ""}</p></div>`;
     }
     default:
       return "";
@@ -203,28 +197,42 @@ async function run() {
   lastSearch = null;
   const waitText = (text) => ($("wait").lastElementChild.textContent = text);
   try {
-    const started = await fetch("/api/demo/runs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: $("request").value, budget: Number($("budget").value), agent: choice.agent, provider: choice.provider }),
-    }).then((r) => r.json());
-    if (started.error) throw new Error(started.error);
-    let seen = 0;
-    for (;;) {
-      const state = await getJson(`/api/demo/runs/${started.id}?after=${seen}`);
-      for (const event of state.events) {
-        seen++;
-        const html = render(event);
-        if (html) $("wait").insertAdjacentHTML("beforebegin", html);
-        if (event.type === "llm_request") waitText(WAITING[event.purpose] || "Working");
-        if (event.type === "tool_call" && event.name !== "search_merchant" && event.name !== "check_policy") waitText("Paying");
+    const show = (event) => {
+      const html = render(event);
+      if (html) $("wait").insertAdjacentHTML("beforebegin", html);
+      if (event.type === "llm_request") waitText(WAITING[event.purpose] || "Working");
+      if (event.type === "tool_call" && event.name !== "search_merchant" && event.name !== "check_policy") waitText("Paying");
+      $("wait").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    };
+    if (STATIC_SITE) {
+      const recorded = (await getJson("/api/demo/recorded")).find(
+        (r) => r.request === $("request").value.trim() && r.budget === Number($("budget").value) && r.agent === choice.agent && r.provider === choice.provider,
+      );
+      if (!recorded) throw new Error("This page shows recorded runs of the examples above. Pick one of them to watch it.");
+      for (const event of recorded.events) {
+        await new Promise((resolve) => setTimeout(resolve, event.type === "llm_request" ? 900 : event.type === "tool_result" ? 700 : 250));
+        show(event);
       }
-      if (state.events.length) $("wait").scrollIntoView({ block: "nearest", behavior: "smooth" });
-      if (state.done) {
-        if (state.error) throw new Error(state.error);
-        break;
+    } else {
+      const started = await fetch("/api/demo/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: $("request").value, budget: Number($("budget").value), agent: choice.agent, provider: choice.provider }),
+      }).then((r) => r.json());
+      if (started.error) throw new Error(started.error);
+      let seen = 0;
+      for (;;) {
+        const state = await getJson(`/api/demo/runs/${started.id}?after=${seen}`);
+        for (const event of state.events) {
+          seen++;
+          show(event);
+        }
+        if (state.done) {
+          if (state.error) throw new Error(state.error);
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 400));
       }
-      await new Promise((resolve) => setTimeout(resolve, 400));
     }
     $("wait").remove();
   } catch (error) {
@@ -243,6 +251,8 @@ $("form").onsubmit = (event) => {
 
 (async () => {
   config = await getJson("/api/demo/config");
+  EXAMPLES = await getJson("/site/examples.json");
+  drawExamples();
   $("provider").querySelector('[data-v="ollama"]').textContent = "Local model";
   pick("agent", "full");
   pick("provider", config.defaultProvider);

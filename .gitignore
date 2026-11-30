@@ -154,3 +154,5 @@ vite.config.ts.timestamp-*
 # Eval trial runs and in-progress files (results/results.* are committed)
 results/trial*
 results/*.progress.jsonl
+
+public-site/
