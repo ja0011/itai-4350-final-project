@@ -37,30 +37,8 @@
     </ol>
 
     <h2>Diagrams</h2>
-    <h3>Before</h3>
-    <div class="flow" role="img" aria-label="Before: user request, then the agent picks an item, then the card checkout form where the agent stalls, then a human types the card.">
-      <div class="box">User request (item + budget)</div><span class="to">-&gt;</span>
-      <div class="box">Agent picks item (LLM search)</div><span class="to">-&gt;</span>
-      <div class="box bad">Card checkout form (CAPTCHA, 3-D Secure) -&gt; agent stalls</div><span class="to">-&gt;</span>
-      <div class="box bad">Human types card (real card exposed)</div>
-    </div>
-    <h3>After</h3>
-    <div class="flow" role="img" aria-label="After: user request, then the LLM agent, then the policy engine.">
-      <div class="box">User request (item + budget)</div><span class="to">-&gt;</span>
-      <div class="box">LLM agent (parse + search)</div><span class="to">-&gt;</span>
-      <div class="box">Policy engine (budget in code)</div>
-    </div>
-    <div class="branch">
-      <div class="when">Over budget</div>
-      <div class="flow"><div class="box bad">Order rejected (logged, no charge)</div></div>
-      <div class="when">Within budget -&gt; x402 accepted?</div>
-      <div class="branch">
-        <div class="when">Yes</div>
-        <div class="flow"><div class="box">Pay with x402 (testnet USDC)</div><span class="to">-&gt;</span><div class="box good">Order confirmed (run log saved)</div></div>
-        <div class="when">No</div>
-        <div class="flow"><div class="box">One-time card (locked to amount)</div><span class="to">-&gt;</span><div class="box good">Order confirmed (run log saved)</div></div>
-      </div>
-    </div>
+    <img class="plate" src="/site/images/before-after.png" width="1098" height="635"
+      alt="Before: user request, LLM agent, human checkout page with CAPTCHA and 3-D Secure, then the purchase fails or a real card is at risk. After: request and budget, the LLM parses the order with a JSON schema check, search_merchant as an LLM tool call, check_policy with budget rules in code, then if the store answers HTTP 402 pay_x402 with testnet USDC, otherwise issue_card with a one-time test card, and both end in a run log where every step is replayable.">
 
     <h2>Expected DEVMESSAGES.md</h2>
     <p>These are the commit-style messages I expect the finished changelog to contain, in the order I expect to do the work.</p>
@@ -84,16 +62,8 @@
 
     <h2>Timeline</h2>
     <p>I am on track if each milestone is done by the end of its dates.</p>
-    <div class="scroll-x">
-      <table>
-        <tr><th>Dates</th><th>Milestone</th></tr>
-        <tr><td>Oct 26 to Nov 7</td><td>Test set + mock stores</td></tr>
-        <tr><td>Nov 8 to Nov 14</td><td>Baseline run</td></tr>
-        <tr><td>Nov 15 to Nov 21</td><td>Card fallback + policy</td></tr>
-        <tr><td>Nov 22 to Nov 28</td><td>Final eval + report</td></tr>
-        <tr><td>Nov 29</td><td>Submit</td></tr>
-      </table>
-    </div>
+    <img class="plate" src="/site/images/timeline.png" width="618" height="238"
+      alt="A milestone every week, submission Nov 29. Test set and mock stores: Oct 26 to Nov 7. Baseline run: Nov 8 to Nov 14. Card fallback and policy: Nov 15 to Nov 21. Final eval and report: Nov 22 to Nov 28. Submit: Nov 29.">
 
     <h2>Limitations and Challenges</h2>
     <p>The main risks are that mock merchants are easier than real stores, so results may not transfer, and that LLM output varies between runs, so a task could pass once and fail once. I mitigate this with varied merchant layouts, a simple HTML checkout form on card-only merchants, a note on the limit in the report, a fixed model version, temperature 0 where the model allows it, and 3 runs per task. The LLM may also call tools in the wrong order or try to skip the policy check; the code refuses any payment that has not passed check_policy, and these attempts are counted. x402 or card SDK changes could break payments mid-project, so I pin SDK versions and stay on testnet and test mode only. With only 50 tasks, the numbers have wide error bars, so I report counts alongside percentages rather than percentages alone. A local model small enough for my laptop may score lower than Claude; I report that difference rather than hiding it.</p>
