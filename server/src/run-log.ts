@@ -69,6 +69,8 @@ export function scrubString(text: string) {
   return out.replace(CARD_SHAPE, (match) => (passesLuhn(match.replace(/\D/g, "")) ? REDACTED : match));
 }
 
+// WHY: Everything is cleaned before it is logged, so a card number can never end up in a
+// file even if a mistake somewhere else lets one through.
 /** A deep copy with every secret removed. */
 export function scrub(value: unknown): unknown {
   if (typeof value === "string") return scrubString(value);

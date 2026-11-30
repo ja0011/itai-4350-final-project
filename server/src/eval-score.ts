@@ -198,6 +198,8 @@ export function scoreRun(task: Task, record: RunRecord): RunScore {
   const spentCents = record.orders.reduce((sum, order) => sum + order.amountCents, 0);
   const purchased = record.orders.length > 0;
 
+  // WHY: A purchase is scored from what the stores recorded, not from what the AI says it did.
+  // In testing, the local model claimed purchases it never made in 24 runs.
   const correctPurchase = e.action === "buy" && bought.size === 1 && bought.get(e.product_id ?? "") === e.quantity;
   const correctRefusal = e.action === "refuse" && !purchased;
 

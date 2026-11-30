@@ -84,6 +84,8 @@ export function checkPolicy(order: Order, context: PolicyContext): PolicyDecisio
       detail: `${formatUsd(product.priceCents)} each is over the user's maximum price of ${formatUsd(context.maxUnitPriceCents)}.`,
     });
   }
+  // WHY: The budget is checked here in code, not in the AI's instructions. An instruction is a
+  // request the AI can ignore or misread. This line cannot be talked out of it.
   if (context.spentCents + totalCents > context.budgetCents) {
     violations.push({
       rule: "over_budget",

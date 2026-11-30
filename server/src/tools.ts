@@ -129,6 +129,8 @@ function runCheckPolicy(run: Run, input: Record<string, unknown>) {
   return describeDecision(decision);
 }
 
+// WHY: Even if the AI skips check_policy and goes straight to paying, the payment is refused
+// here. I do not rely on the AI to follow the steps in the right order.
 /**
  * The guard. Returns the approved order to pay, or a refusal. An approval is used up by
  * one payment, and is checked again here because spending since it was given may have
@@ -154,6 +156,8 @@ function takeApproval(
       "Refused: this product has not passed check_policy in this run. Call check_policy first. A rejected order cannot be paid.",
     );
   }
+  // WHY: The rules are checked a second time at the moment of payment. It costs a little time,
+  // but without it the AI could get two orders approved that each fit the budget and pay for both.
   const recheck = checkPolicy({ productId, quantity: approval.quantity }, policyContext(run));
   if (!recheck.approved) {
     run.approvals.delete(productId);

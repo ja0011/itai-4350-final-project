@@ -107,6 +107,8 @@ export class LlmUnavailableError extends Error {}
 
 const AVAILABILITY_TTL_MS = 10 * 60 * 1000;
 
+// WHY: One manager for every model, so the rest of the code does not know or care which AI
+// it is using. That is what let me swap in a local model without changing the agent.
 export class LlmManager {
   private chat: ChatAnthropic | ChatOllama | undefined;
   private availableUntil = 0;
