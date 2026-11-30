@@ -1,5 +1,3 @@
-const REPO_URL = "https://github.com/ja0011/itai-4350-final-project";
-
 const NAV = [
   ["/app", "Try it"],
   ["/proposal", "Proposal"],
@@ -40,7 +38,6 @@ function ratioText(r) {
     footer.outerHTML =
       '<footer class="footer on-dark"><div class="wrap">' +
       "<span>ITAI-4350 final project. Testnet USDC and Stripe test mode only. No real money moves.</span>" +
-      `<a href="${REPO_URL}">Code on GitHub</a>` +
       "</div></footer>";
   }
 })();
