@@ -1,6 +1,6 @@
 # Evaluation results
 
-50 tasks x 3 run(s) each, for the full agent and the baseline. Finished 2026-11-29T21:45:58.700Z.
+50 tasks x 3 run(s) each, for the full agent and the baseline. Model: `claude-sonnet-5-5` (anthropic). 
 
 Every number is computed by `server/src/eval-score.ts` from the merchant order log and the run logs. Nothing is taken from what an agent said it did.
 
@@ -193,8 +193,8 @@ None.
 
 ## Setup
 
-- Tasks: `tasks/tasks.json`, sha256 `53fcb324dd127240047ac2ac578bc8ec360de8cc3d2e22718ebcf79dc28f1cbb`
-- Model settings: `{"model":"claude-sonnet-5-5","agentEffort":"high","intentEffort":"low","temperature":"not sent (rejected by the API for this model)","anthropicSdk":"1.3.0"}`
+- Tasks: `tasks/tasks.json`, sha256 `74b0faba0340f6a6a254ab456026fb37034e33866d328f78fdb46c9c1f575382`
+- Model settings: `{"provider":"anthropic","model":"claude-sonnet-5-5","agentEffort":"high","intentEffort":"low","temperature":"not sent (rejected by the API for this model)","langchain":"@langchain/anthropic 1.6.6, @langchain/core 1.5.1"}`
 - Payments: x402 on Base Sepolia with testnet USDC, and Stripe Issuing in test mode. No real money moved.
 - One-time cards: of the full agent's 63 card purchases, 16 used a newly issued Stripe card and 47 used a single-use window on one reused Stripe card (`ONE_TIME_CARD_MODE=pool`), because Stripe rate-limits how many test cards an account may create. The amount lock and the merchant lock are the same in both.
 - Every card purchase was refunded in Stripe test mode after it was scored, so the test balance and the 500 USD daily card limit lasted for the whole run.

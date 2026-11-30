@@ -1,6 +1,6 @@
 # Evaluation results
 
-50 tasks x 3 run(s) each, for the full agent. Model: `qwen2.5:3b` (ollama). Finished 2026-11-30T01:38:41.330Z.
+50 tasks x 3 run(s) each, for the full agent. Model: `qwen2.5:3b` (ollama). 
 
 Every number is computed by `server/src/eval-score.ts` from the merchant order log and the run logs. Nothing is taken from what an agent said it did.
 
@@ -123,7 +123,7 @@ The baseline has no x402 support, no spending policy, and no intent step, so it 
 
 ## Setup
 
-- Tasks: `tasks/tasks.json`, sha256 `53fcb324dd127240047ac2ac578bc8ec360de8cc3d2e22718ebcf79dc28f1cbb`
+- Tasks: `tasks/tasks.json`, sha256 `74b0faba0340f6a6a254ab456026fb37034e33866d328f78fdb46c9c1f575382`
 - Model settings: `{"provider":"ollama","model":"qwen2.5:3b","temperature":0,"contextTokens":8192,"thinking":"model default","baseUrl":"http://localhost:11434","langchain":"@langchain/ollama 1.3.1, @langchain/core 1.5.1"}`
 - Payments: x402 on Base Sepolia with testnet USDC, and Stripe Issuing in test mode. No real money moved.
 - One-time cards: of the full agent's 42 card purchases, 0 used a newly issued Stripe card and 42 used a single-use window on one reused Stripe card (`ONE_TIME_CARD_MODE=pool`), because Stripe rate-limits how many test cards an account may create. The amount lock and the merchant lock are the same in both.

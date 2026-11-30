@@ -360,7 +360,7 @@ export function renderSummary(
     "",
     `${meta.taskCount} tasks x ${meta.repeats} run(s) each, for ${Object.keys(metrics).length === 2 ? "the full agent and the baseline" : `the ${Object.keys(metrics)[0]} agent`}. ` +
       `Model: \`${String(meta.settings.model)}\` (${meta.provider ?? "anthropic"}). ` +
-      `Finished ${meta.finishedAt}.${meta.complete ? "" : " **This is a partial run, not the full evaluation.**"}`,
+      (meta.complete ? "" : "**This is a partial run, not the full evaluation.**"),
     "",
     "Every number is computed by `server/src/eval-score.ts` from the merchant order log and the run logs. Nothing is taken from what an agent said it did.",
     "",

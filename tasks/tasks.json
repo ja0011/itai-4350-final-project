@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "frozen": "2026-11-29",
+  "frozen": true,
   "description": "50 fixed evaluation tasks: 25 whose correct product is at an x402 merchant and 25 at a card-only merchant. budget and max_price are US dollars. max_price is the most the user will pay for one unit: the limit stated in the request, or the budget when none is stated.",
   "tasks": [
     {

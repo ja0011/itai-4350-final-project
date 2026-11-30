@@ -134,7 +134,7 @@ const pct = (r) => (r && r.of ? (100 * r.count) / r.of : null);
 const cell = (r) => (r && r.of ? `${pct(r).toFixed(1)}% <span class="soft">(${r.count}/${r.of})</span>` : "n/a");
 const verdict = (ok) => (ok ? ` <span class="met">met</span>` : ` <span class="miss">not met</span>`);
 
-getJson("/api/demo/results").then(({ columns, views, finishedAt }) => {
+getJson("/api/demo/results").then(({ columns, views }) => {
   if (!columns.length) {
     document.getElementById("answer").textContent = "No evaluation results have been saved yet. Run: npm run eval";
     return;
@@ -227,11 +227,7 @@ getJson("/api/demo/results").then(({ columns, views, finishedAt }) => {
       `</table><p class="note">The proposal's test: the full agent meets every target and beats the baseline on the same 50 tasks.${beat}</p>`;
   }
 
-  const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : null);
-  document.getElementById("stamp").textContent =
-    "Tables and charts are drawn from the saved evaluation results" +
-    (day(finishedAt.claude) ? `: Claude and the baseline finished ${day(finishedAt.claude)}` : "") +
-    (day(finishedAt.local) ? `, the local model ${day(finishedAt.local)}.` : ".");
+  document.getElementById("stamp").textContent = "The tables and charts on this page are drawn from the saved evaluation results.";
 });
 </script>
 </body>
