@@ -89,8 +89,11 @@ export type RunLog = {
   write: (type: RunEventType, data?: Record<string, unknown>) => void;
 };
 
-/** Starts a new log file. The run id sorts by start time. */
-export function createRunLog(): RunLog {
+/**
+ * Starts a new log file. The run id sorts by start time. `onEvent` receives each event
+ * as it is written, already scrubbed, so the demo page can show a run live.
+ */
+export function createRunLog(onEvent?: (event: RunEvent) => void): RunLog {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const runId = `${stamp}-${randomBytes(3).toString("hex")}`;
   const path = `${RUN_LOG_DIR}${runId}.jsonl`;
@@ -103,6 +106,7 @@ export function createRunLog(): RunLog {
       const event = { seq: ++seq, at: new Date().toISOString(), runId, type, ...(scrub(data) as object) };
       // Synchronous, so the file is complete up to the last event even if the process dies.
       appendFileSync(path, `${JSON.stringify(event)}\n`);
+      onEvent?.(event as RunEvent);
     },
   };
 }

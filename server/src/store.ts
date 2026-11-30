@@ -8,6 +8,7 @@ import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { runAgent } from "./agent.js";
 import { runBaseline } from "./baseline.js";
 import { PRODUCTS, formatUsd } from "./catalog.js";
+import { demoRouter } from "./demo.js";
 import { DEFAULT_PROVIDER, LlmUnavailableError, isProvider } from "./llm.js";
 import { merchantRouter } from "./merchant-pages.js";
 import { policyLimits } from "./tools.js";
@@ -49,6 +50,7 @@ app.use((req, res, next) => {
   return x402Ready(req, res, next);
 });
 
+app.use(demoRouter);
 app.use(merchantRouter);
 
 app.get("/api/wallet", async (_req, res) => {
@@ -103,6 +105,7 @@ startupLog("listen: start");
 app.listen(PORT, () => {
   startupLog("listen: done");
   console.log(`Store running at http://localhost:${PORT} with ${PRODUCTS.length} products`);
+  console.log(`Demo page: http://localhost:${PORT}/demo`);
 });
 
 // createX402Server has no way to skip its own account lookup or facilitator sync:

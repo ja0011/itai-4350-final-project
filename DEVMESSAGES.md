@@ -197,6 +197,16 @@ What it shows:
 - In 12 runs the model got an order approved and then never called a pay tool. In 24 runs its final message claimed a purchase that no merchant received.
 - The guard was still never triggered. The local model made many mistakes, but paying without an approval was not one of them.
 
+### A demo page
+
+The project had no interface: runs were started from a terminal, and the store index was a list of links. A demo page was added at `/demo` so the project can be shown.
+
+- `demo.html` is one page with no build step and no dependencies. `demo.ts` serves it and a small API.
+- The run log gained an optional listener, so each event reaches the page as it is written. The page starts a run, then polls for its events and draws each step: intent, search results, policy decision, payment, reply.
+- A run started from the page is the same `runAgent` or `runBaseline` call as any other. The page adds no agent behavior.
+- Tabs show the saved evaluation results for Claude, the baseline, and the local model; the 50 stores; and the stores' order log.
+- Checked in a headless browser: all seven built-in examples, every tab, and a phone-width layout.
+
 ## Things that are different from the original plan
 
 | Planned | What was built | Why |

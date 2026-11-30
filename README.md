@@ -183,6 +183,19 @@ All commands run from `server/`.
 | `npm run buyer-test`                 | Pays for one $0.01 x402 product directly, without the LLM |
 | `npm run typecheck`                  | Type-checks the server                                   |
 
+### The demo page
+
+The quickest way to see the project is the demo page:
+
+    cd server
+    CHECKOUT_SHOW=1 npm run store:eval
+
+Then open http://localhost:3000/demo. Type a request and a budget (or click an example), choose the full agent or the baseline, choose Claude or the local model, and press Run. Each step appears as it happens: what the model understood, what the search found, the policy decision, the payment, and the agent's reply. `CHECKOUT_SHOW=1` also makes the checkout robot's browser visible when a store only takes cards.
+
+The page has four more tabs: the evaluation results for all three configurations, the 50 stores, the stores' own record of what they sold, and a short explanation of how a request is handled. It works on a phone that is on the same Wi-Fi, at `http://<this computer's address>:3000/demo`.
+
+### Commands
+
 Start the store in one terminal, then run the other commands in another.
 
 To run the agent once:
@@ -407,6 +420,7 @@ Merchants validate what is typed (card number length, expiry format, security co
 | File                          | What it does                                                       |
 | ----------------------------- | ------------------------------------------------------------------ |
 | `server/src/store.ts`         | Express server: x402 payment middleware, wallet and agent API      |
+| `server/src/demo.ts`, `demo.html` | The demo page and the small API that feeds it live run events  |
 | `server/src/merchants.ts`     | The 50 merchants: products, prices, and each card checkout's design |
 | `server/src/merchant-pages.ts` | Storefronts, paid x402 endpoints, and the card checkout pages      |
 | `server/src/catalog.ts`       | Product list built from the merchants                              |

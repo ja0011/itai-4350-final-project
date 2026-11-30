@@ -5,7 +5,7 @@
 import { findProduct, formatUsd } from "./catalog.js";
 import { getLlm, userMessage, type Provider, type ToolDef } from "./llm.js";
 import { runToolLoop } from "./loop.js";
-import { createRunLog } from "./run-log.js";
+import { createRunLog, type RunEvent } from "./run-log.js";
 import { searchProducts } from "./search.js";
 import { payWithStandingCard } from "./standing-card.js";
 import type { RunPurchase } from "./tools.js";
@@ -51,10 +51,14 @@ const TOOLS: ToolDef[] = [
   },
 ];
 
-export async function runBaseline(message: string, budgetUsd: number, options: { taskId?: string; provider?: Provider } = {}) {
+export async function runBaseline(
+  message: string,
+  budgetUsd: number,
+  options: { taskId?: string; provider?: Provider; onEvent?: (event: RunEvent) => void } = {},
+) {
   const llm = getLlm(options.provider);
   await llm.ensureAvailable();
-  const log = createRunLog();
+  const log = createRunLog(options.onEvent);
   const startedAt = Date.now();
   log.write("run_start", {
     agent: "baseline",

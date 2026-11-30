@@ -5,7 +5,7 @@ import { formatUsd } from "./catalog.js";
 import { INTENT_SYSTEM, modelCompleter, parseIntent, type Intent } from "./intent.js";
 import { getLlm, userMessage, type LlmManager, type Provider } from "./llm.js";
 import { runToolLoop } from "./loop.js";
-import { createRunLog, type RunLog } from "./run-log.js";
+import { createRunLog, type RunEvent, type RunLog } from "./run-log.js";
 import { TOOLS, createRun, executeTool, policyLimits, type Run } from "./tools.js";
 import { getBalanceFields } from "./wallet.js";
 
@@ -29,6 +29,8 @@ export type AgentOptions = {
   taskId?: string;
   /** Which model to use. Defaults to LLM_PROVIDER. */
   provider?: Provider;
+  /** Receives every run-log event as it happens. */
+  onEvent?: (event: RunEvent) => void;
 };
 
 type Finish = { reply: string; intent: Intent | null; intentAttempts: number };
@@ -37,7 +39,7 @@ export async function runAgent(message: string, budgetUsd: number, options: Agen
   const llm = getLlm(options.provider);
   // Fail before anything is logged or bought if the chosen model does not respond.
   await llm.ensureAvailable();
-  const log = createRunLog();
+  const log = createRunLog(options.onEvent);
   const startedAt = Date.now();
   log.write("run_start", {
     agent: "full",
