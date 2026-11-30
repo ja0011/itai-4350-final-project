@@ -41,8 +41,6 @@ const AUTOCOMPLETE_ROLES: Record<string, Role> = {
   "postal-code": "zip",
 };
 
-// WHY: Form fields are recognized by their labels instead of fixed names, because every store
-// names them differently. Weakness: a real store with odd labels or a captcha would break this.
 /** Which card or contact detail a field wants, or undefined to leave it empty. */
 export function classify(field: FieldInfo): Role | undefined {
   // "cardNumber" -> "card number", "exp_month" -> "exp month", "MM/YY" -> "mm yy".

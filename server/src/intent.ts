@@ -100,8 +100,6 @@ export async function parseIntent(
   const attempts: IntentAttempt[] = [];
   let prompt = base;
 
-  // WHY: I stop after 3 tries. Each retry costs time and money, and an AI that is still wrong
-  // after 3 tries is unlikely to fix itself. Buying nothing is the safe way to fail.
   for (let attempt = 1; attempt <= 1 + MAX_RETRIES; attempt++) {
     let raw: string | null = null;
     let call: CallInfo | undefined;

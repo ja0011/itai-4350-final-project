@@ -56,8 +56,6 @@ export async function runToolLoop({ log, llm, system, tools, messages, execute }
 
     if (response.toolCalls.length === 0) return response.text;
 
-    // WHY: Tools run one at a time and in order, so the guard always sees the result of the
-    // step before it.
     // Tools run one at a time, in the order the model asked, so the payment guard
     // always sees the effect of the call before it.
     for (const call of response.toolCalls) {
