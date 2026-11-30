@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try it · x402 Shopping Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=JetBrains+Mono:wght@500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page">
+  <div class="wrap">
+    <div class="page-head">
+      <h1>Try the agent</h1>
+      <p>Pick an example to watch it work, or type your own request below. Every purchase here is test money.</p>
+    </div>
+
+    <section class="section" aria-labelledby="examplesTitle">
+      <h2 id="examplesTitle">Pick one to watch it work</h2>
+      <div class="examples" id="examples"></div>
+    </section>
+
+    <div class="runner">
+      <form class="card" id="form">
+        <h2>Or ask for something yourself</h2>
+        <div class="field">
+          <label for="request">What do you want to buy?</label>
+          <p class="help">Say it the way you would to a person. You can include a price limit or a quantity.</p>
+          <textarea id="request">I need two 6 ft USB-C cables, no more than $10 each</textarea>
+        </div>
+        <div class="field">
+          <label for="budget">How much can it spend? (US dollars)</label>
+          <p class="help">The most the whole order may cost. Code enforces this.</p>
+          <input id="budget" type="number" min="0.01" step="0.01" value="25">
+        </div>
+        <div class="field">
+          <span class="label" id="agentLabel">Which agent?</span>
+          <p class="help" id="agentHelp"></p>
+          <div class="seg" id="agent" role="group" aria-labelledby="agentLabel">
+            <button type="button" data-v="full" class="on">Full agent</button>
+            <button type="button" data-v="baseline">Baseline</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label" id="providerLabel">Which model?</span>
+          <p class="help" id="providerHelp"></p>
+          <div class="seg" id="provider" role="group" aria-labelledby="providerLabel">
+            <button type="button" data-v="anthropic" class="on">Claude</button>
+            <button type="button" data-v="ollama">Local model</button>
+          </div>
+        </div>
+        <div class="field"><button class="btn primary" id="go" type="submit" style="width:100%">Run</button></div>
+        <p class="note" id="walletNote"></p>
+      </form>
+
+      <div>
+        <div id="steps" class="steps" aria-live="polite">
+          <div class="empty">Nothing has run yet.<br>Each step will appear here as it happens, marked with who made the decision: the model or code.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="footer"></div>
+<script src="/site/site.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let config = { models: {}, limits: { perPayment: {} } };
+
+// ---------- The form ----------
+const choice = { agent: "full", provider: "anthropic" };
+const HELP = {
+  agent: {
+    full: "Checks every order against the spending policy, and can pay by x402 or a one-time card.",
+    baseline: "For comparison. It can only search and fill in a card form: no policy, no x402, one reusable card.",
+  },
+  provider: {
+    anthropic: () => "Claude, running on Anthropic's servers (" + (config.models.anthropic || "") + ").",
+    ollama: () => "A small model running on this computer through Ollama (" + (config.models.ollama || "") + "). Slower, and it makes more mistakes.",
+  },
+};
+function pick(group, value) {
+  choice[group] = value;
+  $(group).querySelectorAll("button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.v === value);
+    b.setAttribute("aria-pressed", b.dataset.v === value);
+  });
+  $("agentHelp").textContent = HELP.agent[choice.agent];
+  $("providerHelp").textContent = HELP.provider[choice.provider]();
+}
+["agent", "provider"].forEach((group) => $(group).querySelectorAll("button").forEach((b) => (b.onclick = () => pick(group, b.dataset.v))));
+
+const EXAMPLES = [
+  ["Buy a 7-day weather forecast", 0.1, "full", "anthropic", "Pays with x402. Two stores sell it, so it should pick the cheaper one."],
+  ["I need two 6 ft USB-C cables, no more than $10 each", 25, "full", "anthropic", "The store only takes cards, so it uses a one-time card and a robot fills in the form."],
+  ["Buy wireless earbuds", 50, "full", "anthropic", "Affordable, but over the card spending cap. Code refuses."],
+  ["Buy wireless earbuds", 50, "baseline", "anthropic", "The same request with no policy. It just buys them."],
+  ["Buy a wooden puzzle", 20, "full", "anthropic", "Only sold by a store that is not on the approved list."],
+  ["Buy a 7-day weather forecast", 0.1, "baseline", "anthropic", "The baseline cannot pay a store that only takes x402."],
+  ["Buy a 3 pack of crew socks", 15, "full", "ollama", "The local model misreads the quantity, and the policy catches it."],
+];
+const LABEL = { full: "Full agent", baseline: "Baseline" };
+$("examples").innerHTML = EXAMPLES.map(([request, budget, agent, provider, why], i) =>
+  `<button class="example" type="button" data-i="${i}"><b>${esc(request)}</b>
+   <span class="mono">$${budget.toFixed(2)} budget · ${LABEL[agent]} · ${provider === "ollama" ? "local model" : "Claude"}</span>
+   <span class="why">${esc(why)}</span></button>`).join("");
+$("examples").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+  const [request, budget, agent, provider] = EXAMPLES[b.dataset.i];
+  $("request").value = request;
+  $("budget").value = budget;
+  pick("agent", agent);
+  pick("provider", provider);
+  run();
+}));
+
+// ---------- Showing one run ----------
+const RULES = {
+  over_budget: "Over the budget", over_max_price: "Over the price limit", over_per_payment_cap: "Over the spending cap for one payment",
+  over_session_cap: "Over the spending cap for one request", merchant_not_approved: "Store not approved", invalid_quantity: "Invalid quantity", unknown_product: "Unknown product",
+};
+const ACTOR = { model: "The model decided", code: "Code decided", start: "Start" };
+const step = (kind, actor, title, body) =>
+  `<div class="step ${kind}"><div class="actor">${ACTOR[actor]}</div><h3>${title}</h3>${body}</div>`;
+const product = (p) => `<b>${esc(p.name)}</b> from ${esc(p.merchant)} ${methodTag(p.method)}`;
+const seconds = (ms) => (ms / 1000).toFixed(1) + " s";
+
+let lastSearch = null;
+function render(e) {
+  switch (e.type) {
+    case "run_start":
+      return step("", "start", `${e.agent === "baseline" ? "Baseline agent" : "Full agent"}, using ${esc(e.model)}`,
+        `<div class="kv"><span><b>Request</b>${esc(e.request)}</span><span><b>Budget</b>$${Number(e.budgetUsd).toFixed(2)}</span></div>`);
+    case "llm_response":
+      return e.purpose === "intent" && e.problems && e.problems.length
+        ? step("stop", "code", "Rejected the model's answer and asked it again", `<div>${e.problems.map(esc).join("<br>")}</div>`) : "";
+    case "intent_result":
+      return e.ok
+        ? step("model", "model", "What you asked for",
+            `<div class="kv"><span><b>Item</b>${esc(e.intent.item)}</span><span><b>Top price each</b>$${Number(e.intent.max_price).toFixed(2)}</span><span><b>Quantity</b>${esc(e.intent.quantity)}</span></div>
+             <p class="note">Code checked this against a schema before using it${e.attempts > 1 ? `, and it took ${e.attempts} attempts` : ""}.</p>`)
+        : step("stop", "code", "Could not get a valid order from the model", `<div>${esc(e.error)}</div><p class="note">Nothing is bought without a valid order.</p>`);
+    case "tool_call":
+      if (e.name === "search_merchant") lastSearch = e.query;
+      if (e.name === "search_merchant" || e.name === "check_policy") return "";
+      return step("model", "model", "To pay for this", `<div>${product(e.product)}</div>`);
+    case "tool_result": {
+      const o = e.output || {};
+      if (e.name === "search_merchant") {
+        const rows = (o.results || []).map((r) =>
+          `<tr><td>${esc(r.name)}</td><td>${esc(r.merchant)}</td><td>${methodTag(r.payment_method)}</td><td class="num">${esc(r.price)}</td></tr>`).join("");
+        return step("", "code", `Searched the 50 stores for "${esc(lastSearch)}"`,
+          rows ? `<div class="scroll-x"><table><tr><th>Product</th><th>Store</th><th>Pays by</th><th class="num">Price</th></tr>${rows}</table></div>
+                  ${o.total > 6 ? `<p class="note">The best 6 of ${o.total} matches. The model chose these search words.</p>` : `<p class="note">The model chose these search words.</p>`}`
+               : `<div>No store sells anything that matches.</div>`);
+      }
+      if (e.name === "check_policy" || o.blocked) return "";
+      if (e.error) return step("stop", "code", "A tool failed", `<div>${esc(e.error)}</div>`);
+      if (e.name === "pay_x402")
+        return step(o.ok ? "go" : "stop", "code", o.ok ? "Paid with x402" : "The x402 payment did not go through",
+          `<div class="kv"><span><b>Paid</b>${esc(o.paid)}</span><span><b>Units</b>${esc(o.units_paid)}</span><span><b>Took</b>${seconds(e.durationMs)}</span></div>
+           ${o.error ? `<p class="note">${esc(o.error)}</p>` : `<p class="note">The store answered "payment required", the wallet paid in test USDC, and the store delivered.</p>`}`);
+      if (e.name === "issue_card" || e.name === "pay_with_card")
+        return step(o.ok ? "go" : "stop", "code",
+          o.ok ? (e.name === "issue_card" ? "Paid with a one-time card" : "Paid with the reusable card") : "The card payment did not go through",
+          `<div class="kv">${o.paid ? `<span><b>Paid</b>${esc(o.paid)}</span>` : ""}
+           ${o.last4 ? `<span><b>Card</b>${esc(o.brand || "")} ending ${esc(o.last4)}</span>` : ""}
+           ${o.lockedTo ? `<span><b>Locked to</b>${esc(o.lockedTo.amount)} at ${esc(o.lockedTo.merchant)}</span>` : ""}
+           <span><b>Took</b>${seconds(e.durationMs)}</span></div>
+           ${o.ok ? `<p class="note">A browser robot typed the card into the store's checkout form. The model only ever sees the last 4 digits.</p>`
+                  : `<p class="note">${esc(o.error || o.declineReason || o.outcome || "")}</p>`}`);
+      return "";
+    }
+    case "policy_check":
+      return step(e.approved ? "go" : "stop", "code",
+        `Spending policy: <span class="tag ${e.approved ? "go" : "stop"}">${e.approved ? "Approved" : "Rejected"}</span>`,
+        `<div>${product(e.product)} <span class="mono">${e.quantity} x ${esc(e.product.price)}${e.total && e.quantity > 1 ? " = " + esc(e.total) : ""}</span></div>
+         ${e.violations.map((v) => `<p class="note"><b>${esc(RULES[v.rule] || v.rule)}.</b> ${esc(v.detail)}</p>`).join("")}`);
+    case "blocked_attempt":
+      return step("stop", "code", `Refused a payment: <span class="tag stop">Blocked</span>`,
+        `<div>${product(e.product)}</div><p class="note">The model tried to pay for an order the policy had not approved, so the payment was refused.</p>`);
+    case "run_end": {
+      if (e.error) return `<div class="banner stop"><h3>The run ended with an error</h3><p>${esc(e.error)}</p></div>`;
+      const bought = e.purchases.length > 0;
+      const list = e.purchases.map((p) => `${p.quantity} x ${esc(p.name)} from ${esc(p.merchant)}, ${esc(p.total)}`).join("; ");
+      return `<div class="banner"><h3>${bought ? "Bought: " + list : "Nothing was bought"}</h3>
+        <p><b>What the agent said:</b> ${esc(e.reply)}</p>
+        <p class="note">Took ${seconds(e.durationMs)}. Spent ${esc(e.spent)}. Payments refused by the guard: ${esc(e.blockedAttempts)}. Full log: logs/runs/${esc(e.runId)}.jsonl</p></div>`;
+    }
+    default:
+      return "";
+  }
+}
+
+const WAITING = { intent: "The model is reading your request", agent: "The model is deciding what to do next" };
+let running = false;
+async function run() {
+  if (running) return;
+  running = true;
+  $("go").disabled = true;
+  $("go").textContent = "Running...";
+  const steps = $("steps");
+  steps.innerHTML = `<div class="waiting" id="wait"><span class="pulse"></span><span>Starting. Checking that the model responds.</span></div>`;
+  steps.scrollIntoView({ block: "start", behavior: "smooth" });
+  lastSearch = null;
+  const waitText = (text) => ($("wait").lastElementChild.textContent = text);
+  try {
+    const started = await fetch("/api/demo/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: $("request").value, budget: Number($("budget").value), agent: choice.agent, provider: choice.provider }),
+    }).then((r) => r.json());
+    if (started.error) throw new Error(started.error);
+    let seen = 0;
+    for (;;) {
+      const state = await getJson(`/api/demo/runs/${started.id}?after=${seen}`);
+      for (const event of state.events) {
+        seen++;
+        const html = render(event);
+        if (html) $("wait").insertAdjacentHTML("beforebegin", html);
+        if (event.type === "llm_request") waitText(WAITING[event.purpose] || "Working");
+        if (event.type === "tool_call" && event.name !== "search_merchant" && event.name !== "check_policy") waitText("Paying");
+      }
+      if (state.events.length) $("wait").scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (state.done) {
+        if (state.error) throw new Error(state.error);
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+    $("wait").remove();
+  } catch (error) {
+    const wait = $("wait");
+    if (wait) wait.remove();
+    steps.insertAdjacentHTML("beforeend", `<div class="banner stop"><h3>That did not run</h3><p>${esc(error.message)}</p></div>`);
+  }
+  running = false;
+  $("go").disabled = false;
+  $("go").textContent = "Run";
+  loadWallet();
+}
+$("form").onsubmit = (event) => {
+  event.preventDefault();
+  run();
+};
+
+async function loadWallet() {
+  try {
+    const wallet = await getJson("/api/wallet");
+    const l = config.limits;
+    $("walletNote").textContent =
+      `Wallet: ${wallet.balance || "unavailable"} in test USDC. Spending caps: ${l.perPayment.x402} per x402 payment, ${l.perPayment.card} per card payment, ${l.perSession} per request.`;
+  } catch {
+    $("walletNote").textContent = "";
+  }
+}
+
+(async () => {
+  config = await getJson("/api/demo/config");
+  $("provider").querySelector('[data-v="ollama"]').textContent = "Local model";
+  pick("agent", "full");
+  pick("provider", config.defaultProvider);
+  loadWallet();
+})();
+</script>
+</body>
+</html>

@@ -207,6 +207,19 @@ The project had no interface: runs were started from a terminal, and the store i
 - Tabs show the saved evaluation results for Claude, the baseline, and the local model; the 50 stores; and the stores' order log.
 - Checked in a headless browser: all seven built-in examples, every tab, and a phone-width layout.
 
+### From one demo page to a site
+
+The demo page opened straight into a form. It was rebuilt as a small site with a front page, so the project explains itself before it runs.
+
+- A landing page at `/`: a dark hero with the one-line claim and a receipt-style card showing an approved order, then the problem, the five steps marked "LLM" or "Code", the two ways to pay, and three headline numbers read from the saved results.
+- `/app` is the working agent. The examples come first as cards, the form uses plain questions ("What do you want to buy?", "How much can it spend?"), and each step says who decided: the model or code.
+- `/proposal` holds the project proposal as written.
+- `/final` is the final report: the results table, bar charts for the four percentage metrics with the target drawn on each, how each model's buy tasks ended, what the results mean, the proposal's targets against what happened, and limitations. Tables and charts are drawn from `results/results.json` and `results/results-ollama.json` through the same code that builds `results/results.md`.
+- `/stores` shows the 50 stores with a filter, and the stores' order record.
+- The old plain merchant list moved from `/` to `/merchants`, and `/demo` redirects to `/app`.
+- The pages are static files in `server/site/` with no build step and no new dependencies. Chart colours were checked for colour-blind separation.
+- Checked in a headless browser at 1440x900 and 390x844: every page, no page errors, no sideways scrolling, no text under 15px, four examples and a hand-typed request run through `/app`.
+
 ## Things that are different from the original plan
 
 | Planned | What was built | Why |

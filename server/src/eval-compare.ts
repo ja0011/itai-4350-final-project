@@ -15,7 +15,8 @@ export type SavedResults = {
   runs: RunRecord[];
 };
 
-function fullAgentView(tasks: Task[], saved: SavedResults) {
+/** The full agent's numbers for one saved evaluation, including how its buy tasks ended. */
+export function fullAgentView(tasks: Task[], saved: SavedResults) {
   const records = saved.runs.filter((r) => r.agent === "full");
   const { scored, metrics } = scoreAll(tasks, records);
   const m = metrics.full!;

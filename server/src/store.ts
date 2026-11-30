@@ -105,7 +105,7 @@ startupLog("listen: start");
 app.listen(PORT, () => {
   startupLog("listen: done");
   console.log(`Store running at http://localhost:${PORT} with ${PRODUCTS.length} products`);
-  console.log(`Demo page: http://localhost:${PORT}/demo`);
+  console.log(`Site: http://localhost:${PORT}`);
 });
 
 // createX402Server has no way to skip its own account lookup or facilitator sync:

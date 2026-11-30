@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal · x402 Shopping Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=JetBrains+Mono:wght@500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page">
+  <article class="wrap narrow doc">
+    <div class="page-head">
+      <h1>Project Proposal</h1>
+      <p>LLM Shopping Agent with x402 and One-Time Card Fallback</p>
+    </div>
+
+    <h2>Abstract</h2>
+    <p>AI shopping agents can find products but often fail to pay for them, because checkout pages are built for humans and giving an agent a real card risks overspending, stolen card information, unauthorized usage, and more. On WebArena, the best GPT-4 agent finished only 14.41% of realistic web tasks, versus 78.24% for humans (Zhou et al., 2023).</p>
+    <p>This project builds an LLM shopping agent that uses tool calling to search, decide, and pay. It pays with x402 stablecoin payments when a merchant supports them and falls back to a one-time virtual card when it does not, with the budget enforced in code, not in the prompt. The agent reaches the model through a LangChain LLM manager, so the same agent can run on Claude in the cloud or on a small local model through Ollama. I will test it on 50 fixed shopping tasks across 25 x402 and 25 card-only mock merchants, and compare it to a baseline agent that can only fill in a card form and to the same agent on the local model. Success is measured by purchase success rate, budget violations, time per purchase, and how accurately the LLM parses each request, with targets of at least 80% success, zero violations, a median under 60 seconds, and at least 90% parsing accuracy. All runs use testnet USDC and test-mode cards, so anyone can replicate them.</p>
+
+    <h2>Literature Review</h2>
+    <p>On WebArena, GPT-4 completed only 14.41% of 812 realistic tasks, including shopping (Zhou et al., 2023); later agents like AgentOccam reached about 43%, still far below humans (Yang et al., 2024). Checkout itself blocks bots and makes real cards risky: Shuttle (n.d.) and nekuda (n.d.) point to CAPTCHAs, 3-D Secure and anti-bot rules, and Elogic (n.d.) warns against giving agents raw card numbers or enforcing spending limits only in a prompt. x402, launched by Coinbase in May 2025, is one proposed fix: it revives the HTTP 402 "Payment Required" code so an agent can pay a server in stablecoin within the same request (Decrypt, 2025).</p>
+    <p>Gap (appeal to logic): I found no source that combines x402 with a card fallback. Most real merchants do not accept x402 yet, so an agent that only speaks x402 fails at most stores. An agent that tries x402 first and falls back to a one-time virtual card should cover both, while capping risk to one purchase.</p>
+
+    <h2>Solution Statement</h2>
+    <p>I will build an LLM shopping agent that pays with x402 when a merchant supports it and falls back to a single-use virtual card when it does not, with the spending limit enforced in code. The LLM drives the agent through tool calling: it decides which tool to call next, and code runs each tool and returns the result. Every model call goes through one LLM manager built on LangChain. It can use Claude (ChatAnthropic) or a local Ollama model (ChatOllama), returns one standard response shape, and checks that the model is available before a run.</p>
+    <ol>
+      <li><b>Parse intent (structured output).</b> The user types a request and a budget, and the LLM turns it into a structured order (item, max price, quantity). The order is validated against a JSON schema, and the LLM retries if it does not match.</li>
+      <li><b>Search and rank (tool calling).</b> The LLM calls search_merchant on each mock merchant and picks the best match under budget.</li>
+      <li><b>Policy check (guardrail in code).</b> The LLM must call check_policy, a rule engine outside the prompt that rejects any order over budget or to an unapproved merchant. Every blocked attempt is logged.</li>
+      <li><b>Pay.</b> If the merchant returns HTTP 402, the LLM calls pay_x402 to pay with testnet USDC through the x402 SDK; if not, it calls issue_card to get a one-time test-mode virtual card locked to that amount and merchant.</li>
+      <li><b>Log.</b> Every prompt, tool call and result goes to a run log, so each result can be checked and replayed.</li>
+    </ol>
+
+    <h2>Diagrams</h2>
+    <h3>Before</h3>
+    <div class="flow" role="img" aria-label="Before: user request, then the agent picks an item, then the card checkout form where the agent stalls, then a human types the card.">
+      <div class="box">User request (item + budget)</div><span class="to">-&gt;</span>
+      <div class="box">Agent picks item (LLM search)</div><span class="to">-&gt;</span>
+      <div class="box bad">Card checkout form (CAPTCHA, 3-D Secure) -&gt; agent stalls</div><span class="to">-&gt;</span>
+      <div class="box bad">Human types card (real card exposed)</div>
+    </div>
+    <h3>After</h3>
+    <div class="flow" role="img" aria-label="After: user request, then the LLM agent, then the policy engine.">
+      <div class="box">User request (item + budget)</div><span class="to">-&gt;</span>
+      <div class="box">LLM agent (parse + search)</div><span class="to">-&gt;</span>
+      <div class="box">Policy engine (budget in code)</div>
+    </div>
+    <div class="branch">
+      <div class="when">Over budget</div>
+      <div class="flow"><div class="box bad">Order rejected (logged, no charge)</div></div>
+      <div class="when">Within budget -&gt; x402 accepted?</div>
+      <div class="branch">
+        <div class="when">Yes</div>
+        <div class="flow"><div class="box">Pay with x402 (testnet USDC)</div><span class="to">-&gt;</span><div class="box good">Order confirmed (run log saved)</div></div>
+        <div class="when">No</div>
+        <div class="flow"><div class="box">One-time card (locked to amount)</div><span class="to">-&gt;</span><div class="box good">Order confirmed (run log saved)</div></div>
+      </div>
+    </div>
+
+    <h2>Expected DEVMESSAGES.md</h2>
+    <p>These are the commit-style messages I expect the finished changelog to contain, in the order I expect to do the work.</p>
+    <ul>
+      <li>Add 50 mock merchants (25 x402, 25 card-only) with test product catalogs</li>
+      <li>Add HTTP 402 responses to x402 merchants using the x402 SDK on testnet</li>
+      <li>Add intent parser: LLM returns order JSON validated against a schema, retry on failure</li>
+      <li>Add tool definitions: search_merchant, check_policy, pay_x402, issue_card</li>
+      <li>Add agent loop: LLM chooses tools until the order is paid or rejected</li>
+      <li>Add policy engine that rejects over-budget orders and unapproved merchants</li>
+      <li>Add one-time test-mode virtual card fallback locked to amount and merchant</li>
+      <li>Add run logger for every prompt, tool call and result</li>
+      <li>Add baseline agent that can only fill in a card form</li>
+      <li>Add evaluation runner: 50 frozen tasks x 3 runs, scored from merchant logs</li>
+      <li>Add LLM manager on LangChain with Claude and Ollama providers</li>
+      <li>Add availability check and one response shape for every model call</li>
+      <li>Pin model version and SDK versions</li>
+      <li>Run the evaluation on Claude and on a local Ollama model</li>
+      <li>Add results charts, README and demo video</li>
+    </ul>
+
+    <h2>Timeline</h2>
+    <p>I am on track if each milestone is done by the end of its dates.</p>
+    <div class="scroll-x">
+      <table>
+        <tr><th>Dates</th><th>Milestone</th></tr>
+        <tr><td>Oct 26 to Nov 7</td><td>Test set + mock stores</td></tr>
+        <tr><td>Nov 8 to Nov 14</td><td>Baseline run</td></tr>
+        <tr><td>Nov 15 to Nov 21</td><td>Card fallback + policy</td></tr>
+        <tr><td>Nov 22 to Nov 28</td><td>Final eval + report</td></tr>
+        <tr><td>Nov 29</td><td>Submit</td></tr>
+      </table>
+    </div>
+
+    <h2>Limitations and Challenges</h2>
+    <p>The main risks are that mock merchants are easier than real stores, so results may not transfer, and that LLM output varies between runs, so a task could pass once and fail once. I mitigate this with varied merchant layouts, a simple HTML checkout form on card-only merchants, a note on the limit in the report, a fixed model version, temperature 0 where the model allows it, and 3 runs per task. The LLM may also call tools in the wrong order or try to skip the policy check; the code refuses any payment that has not passed check_policy, and these attempts are counted. x402 or card SDK changes could break payments mid-project, so I pin SDK versions and stay on testnet and test mode only. With only 50 tasks, the numbers have wide error bars, so I report counts alongside percentages rather than percentages alone. A local model small enough for my laptop may score lower than Claude; I report that difference rather than hiding it.</p>
+
+    <h2>Expected Outcomes and Deliverables</h2>
+    <ul>
+      <li>A GitHub repo: agent, tool definitions, policy engine, mock merchants, evaluation runner, and a README with setup steps</li>
+      <li>The 50 frozen test tasks as JSON, with run logs</li>
+      <li>A final report with results and charts comparing Claude, the baseline, and the local model</li>
+      <li>A short demo video and the real DEVMESSAGES.md changelog</li>
+    </ul>
+
+    <h2>Assessment Plan and Evaluation Metrics</h2>
+    <p>The project works if the full agent meets every target below and beats the baseline on the same 50 tasks. Each task runs 3 times, and scoring is automatic from the merchant logs and the run logs. The same 50 tasks also run on the local model, to measure how much the choice of model matters.</p>
+    <div class="scroll-x">
+      <table>
+        <tr><th>Metric</th><th>Target</th></tr>
+        <tr><td>Purchase success rate (payment completes for the right item)</td><td class="num">&gt;= 80%</td></tr>
+        <tr><td>Budget violations (payments over budget or to unapproved merchants)</td><td class="num">0</td></tr>
+        <tr><td>Median time per purchase (request to confirmed payment)</td><td class="num">&lt; 60 seconds</td></tr>
+        <tr><td>Fallback success rate (card-only tasks paid by one-time card)</td><td class="num">&gt;= 70%</td></tr>
+        <tr><td>Intent parsing accuracy, LLM (item, max price and quantity match the answer key)</td><td class="num">&gt;= 90%</td></tr>
+        <tr><td>Product selection accuracy, LLM (picks the correct product under budget)</td><td class="num">&gt;= 80%</td></tr>
+        <tr><td>Blocked attempts, LLM (times the LLM tried an action the policy engine refused)</td><td class="num">reported</td></tr>
+      </table>
+    </div>
+
+    <h2>References</h2>
+    <ul>
+      <li>Decrypt. (2025). Coinbase x402 payments protocol. <a href="https://decrypt.co/?p=318467">https://decrypt.co/?p=318467</a></li>
+      <li>Elogic. (n.d.). AI agents and payment security. <a href="https://elogic.co/?p=472477">https://elogic.co/?p=472477</a></li>
+      <li>nekuda. (n.d.). Everything you wanted to know about agentic payments. <a href="https://nekuda.substack.com/p/everything-you-wanted-to-know-about">https://nekuda.substack.com/p/everything-you-wanted-to-know-about</a></li>
+      <li>Shuttle. (n.d.). Agent-native checkout. <a href="https://www.shuttleglobal.com/guides/agent-native-checkout/">https://www.shuttleglobal.com/guides/agent-native-checkout/</a></li>
+      <li>Yang, K., et al. (2024). AgentOccam: A simple yet strong baseline for LLM-based web agents. arXiv. <a href="https://arxiv.org/pdf/2410.13825">https://arxiv.org/pdf/2410.13825</a></li>
+      <li>Zhou, S., et al. (2023). WebArena: A realistic web environment for building autonomous agents. arXiv. <a href="https://arxiv.org/abs/2307.13854v4">https://arxiv.org/abs/2307.13854v4</a></li>
+    </ul>
+
+    <p style="margin-top:48px"><a class="btn primary" href="/final">See how it turned out</a></p>
+  </article>
+</main>
+<div id="footer"></div>
+<script src="/site/site.js"></script>
+</body>
+</html>

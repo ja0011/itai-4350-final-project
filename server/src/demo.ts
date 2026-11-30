@@ -1,12 +1,16 @@
-// The demo page and the small API behind it. The page starts a run, then polls for the
-// run's events and shows each step as it happens. It adds no new agent behavior: a run
-// started here is the same runAgent or runBaseline call as any other.
+// The project site and the small API behind it. The pages are static files in
+// server/site/. The "Try it" page starts a run, then polls for the run's events and shows
+// each step as it happens. It adds no new agent behavior: a run started here is the same
+// runAgent or runBaseline call as any other.
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { Router } from "express";
+import { fileURLToPath } from "node:url";
+import express, { Router } from "express";
 import { runAgent } from "./agent.js";
 import { runBaseline } from "./baseline.js";
 import { findProduct, formatUsd, productsOf } from "./catalog.js";
+import { fullAgentView, type SavedResults } from "./eval-compare.js";
+import type { Task } from "./eval-score.js";
 import { ANTHROPIC_MODEL, DEFAULT_PROVIDER, LlmUnavailableError, OLLAMA_MODEL, isProvider } from "./llm.js";
 import { MERCHANTS } from "./merchants.js";
 import { getOrders } from "./orders.js";
@@ -14,8 +18,18 @@ import { POLICY } from "./policy.js";
 import type { RunEvent } from "./run-log.js";
 import { policyLimits } from "./tools.js";
 
-const PAGE_PATH = new URL("./demo.html", import.meta.url);
+const SITE_DIR = fileURLToPath(new URL("../site/", import.meta.url));
 const RESULTS_DIR = new URL("../../results/", import.meta.url);
+const TASKS_PATH = new URL("../../tasks/tasks.json", import.meta.url);
+
+/** URL -> the static page that answers it. */
+const PAGES: Record<string, string> = {
+  "/": "index.html",
+  "/app": "app.html",
+  "/proposal": "proposal.html",
+  "/final": "final.html",
+  "/stores": "stores.html",
+};
 
 type DemoRun = { events: unknown[]; done: boolean; error: string | null; startedAt: number };
 const runs = new Map<string, DemoRun>();
@@ -99,10 +113,15 @@ function slim(e: RunEvent): Record<string, unknown> | null {
 
 export const demoRouter = Router();
 
-demoRouter.get("/demo", (_req, res) => {
-  // Read on every request, so the page can be edited without restarting the server.
-  res.type("html").send(readFileSync(PAGE_PATH, "utf8"));
-});
+// Pages are read on every request, so they can be edited without restarting the server.
+for (const [url, file] of Object.entries(PAGES)) {
+  demoRouter.get(url, (_req, res) => {
+    res.type("html").send(readFileSync(`${SITE_DIR}${file}`, "utf8"));
+  });
+}
+demoRouter.use("/site", express.static(SITE_DIR));
+// The first version of the demo lived here.
+demoRouter.get("/demo", (_req, res) => res.redirect("/app"));
 
 demoRouter.get("/api/demo/config", (_req, res) => {
   res.json({
@@ -179,19 +198,28 @@ demoRouter.get("/api/demo/orders", (_req, res) => {
   );
 });
 
-// The saved evaluation results: the full agent on Claude, the baseline, and the full agent on the local model.
+// The saved evaluation results: the full agent on Claude, the baseline, and the full
+// agent on the local model, plus how each model's buy tasks ended.
 demoRouter.get("/api/demo/results", (_req, res) => {
   const load = (name: string) => {
     const path = new URL(name, RESULTS_DIR);
-    return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { settings: { model: string }; metrics: Record<string, unknown>; finishedAt: string }) : null;
+    return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as SavedResults & { metrics: Record<string, unknown> }) : null;
   };
   const claude = load("results.json");
   const local = load("results-ollama.json");
+  const tasks = (JSON.parse(readFileSync(TASKS_PATH, "utf8")) as { tasks: Task[] }).tasks;
+  const view = (saved: SavedResults | null) => {
+    if (!saved) return null;
+    const { m: _metrics, ...rest } = fullAgentView(tasks, saved);
+    return rest;
+  };
   res.json({
     columns: [
-      ...(claude ? [{ label: "Full agent", model: claude.settings.model, metrics: claude.metrics.full }] : []),
-      ...(claude?.metrics.baseline ? [{ label: "Baseline", model: claude.settings.model, metrics: claude.metrics.baseline }] : []),
-      ...(local ? [{ label: "Full agent", model: local.settings.model, metrics: local.metrics.full }] : []),
+      ...(claude ? [{ key: "claude", label: "Full agent", model: String(claude.settings.model), metrics: claude.metrics.full }] : []),
+      ...(claude?.metrics.baseline ? [{ key: "baseline", label: "Baseline", model: String(claude.settings.model), metrics: claude.metrics.baseline }] : []),
+      ...(local ? [{ key: "local", label: "Full agent", model: String(local.settings.model), metrics: local.metrics.full }] : []),
     ],
+    views: { claude: view(claude), local: view(local) },
+    finishedAt: { claude: claude?.finishedAt ?? null, local: local?.finishedAt ?? null },
   });
 });

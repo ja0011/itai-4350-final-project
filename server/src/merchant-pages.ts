@@ -41,7 +41,7 @@ ${body}
 </html>`;
 
 const notFound = (res: Response) =>
-  res.status(404).send(page("Not found", `<h1>Not found</h1><p><a href="/">All merchants</a></p>`));
+  res.status(404).send(page("Not found", `<h1>Not found</h1><p><a href="/stores">All stores</a></p>`));
 
 // ---------- Checkout form rendering ----------
 
@@ -313,7 +313,8 @@ const resultPage = (merchant: Merchant, outcome: string, heading: string, detail
 
 export const merchantRouter = Router();
 
-merchantRouter.get("/", (_req, res) => {
+// The plain list of merchants. The site's Stores page is the friendlier view.
+merchantRouter.get("/merchants", (_req, res) => {
   const row = (m: Merchant) =>
     `<li><a href="/m/${m.id}">${escapeHtml(m.name)}</a> <span class="muted">${escapeHtml(m.tagline)}</span></li>`;
   const list = (method: Merchant["method"]) => MERCHANTS.filter((m) => m.method === method).map(row).join("\n");
@@ -359,7 +360,7 @@ merchantRouter.get("/m/:merchantId", (req, res) => {
   res.send(
     page(
       merchant.name,
-      `<p><a href="/">All merchants</a></p><h1>${escapeHtml(merchant.name)}</h1>
+      `<p><a href="/stores">All stores</a></p><h1>${escapeHtml(merchant.name)}</h1>
 <p class="muted">${escapeHtml(merchant.tagline)}. ${merchant.method === "x402" ? "Accepts x402." : "Card payments only."}</p>
 ${products}`,
     ),

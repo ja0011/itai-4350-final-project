@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stores · x402 Shopping Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=JetBrains+Mono:wght@500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<div id="nav"></div>
+<main class="page">
+  <div class="wrap">
+    <div class="page-head">
+      <h1>The 50 stores</h1>
+      <p>Mock stores the agent shops at. 25 take x402, and 25 only take cards through a checkout form that is different at every store. All of them run on this computer.</p>
+    </div>
+
+    <div class="seg filters" id="filter" role="group" aria-label="Show stores by payment method">
+      <button type="button" data-v="all" class="on">All 50</button>
+      <button type="button" data-v="x402">Take x402</button>
+      <button type="button" data-v="card">Card only</button>
+    </div>
+    <div class="stores" id="stores"></div>
+
+    <section class="section">
+      <h2>What the stores sold</h2>
+      <p class="soft narrow">The stores' own record, newest first, since the server started. This is the record the evaluation trusts, not what the agent says it bought.</p>
+      <div class="scroll-x" id="orders"></div>
+    </section>
+  </div>
+</main>
+<div id="footer"></div>
+<script src="/site/site.js"></script>
+<script>
+let stores = [];
+function draw(filter) {
+  document.getElementById("stores").innerHTML = stores
+    .filter((s) => filter === "all" || s.method === filter)
+    .map((s) => `<div class="store">
+      <h3>${esc(s.name)}</h3>
+      <div class="soft small">${esc(s.tagline)}</div>
+      <div style="margin:10px 0 0">${methodTag(s.method)} ${s.approved ? "" : `<span class="tag stop">not approved</span>`} ${s.orders ? `<span class="tag go">${s.orders} sold</span>` : ""}</div>
+      <ul>${s.products.map((p) => `<li><span>${esc(p.name)}</span><span>${esc(p.price)}</span></li>`).join("")}</ul>
+      <a href="/m/${esc(s.id)}" target="_blank" rel="noopener">Open the store</a></div>`)
+    .join("");
+}
+document.getElementById("filter").querySelectorAll("button").forEach((button) => (button.onclick = () => {
+  document.getElementById("filter").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === button));
+  draw(button.dataset.v);
+}));
+getJson("/api/demo/merchants").then((list) => {
+  stores = list;
+  draw("all");
+});
+getJson("/api/demo/orders").then((orders) => {
+  document.getElementById("orders").innerHTML = orders.length
+    ? `<table><tr><th>Time</th><th>Product</th><th>Store</th><th>Paid by</th><th class="num">Qty</th><th class="num">Total</th></tr>
+       ${orders.map((o) => `<tr><td class="soft">${new Date(o.at).toLocaleTimeString()}</td><td>${esc(o.name)}</td><td>${esc(o.merchant)}</td><td>${methodTag(o.method)}</td><td class="num">${o.quantity}</td><td class="num">${esc(o.total)}${o.refunded ? " (refunded)" : ""}</td></tr>`).join("")}</table>`
+    : `<p class="soft">No store has sold anything since the server started. <a href="/app">Run the agent</a> and come back.</p>`;
+});
+</script>
+</body>
+</html>

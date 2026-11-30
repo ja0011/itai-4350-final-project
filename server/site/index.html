@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>x402 Shopping Agent: an agent that can pay and can't overspend</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=JetBrains+Mono:wght@500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body class="landing">
+<div id="nav"></div>
+
+<main>
+  <section class="hero on-dark">
+    <div class="wrap">
+      <div>
+        <h1>An agent that can pay. <span>And can't overspend.</span></h1>
+        <p class="lede">An LLM picks what to buy. Code decides whether it may, and moves the money.</p>
+        <div class="actions">
+          <a class="btn primary" href="/app">Try the agent</a>
+          <a class="btn ghost" href="#how">See how it works</a>
+        </div>
+      </div>
+      <div class="receipt" aria-label="Example of an approved order">
+        <div class="who">Policy check</div>
+        <div class="amount">$18.00</div>
+        <div>2 x USB-C cable, 6 ft · Cablecove</div>
+        <div class="line"><span>Budget</span><b class="mono">$25.00</b></div>
+        <div class="line"><span>Decision, made by code</span><b class="ok">Approved</b></div>
+        <div class="line"><span>Paid with</span><b>One-time card, locked to $18.00</b></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="problem">
+    <div class="wrap">
+      <h2>Agents can shop. They can't safely pay.</h2>
+      <p class="intro soft">Checkout pages are built for people, and handing an agent a real card risks overspending and stolen card details. A spending limit written in a prompt is a request, not a rule.</p>
+      <div class="figures">
+        <div class="figure">
+          <div class="n">14.41%</div>
+          <p>of realistic web tasks finished by the best GPT-4 agent on WebArena.</p>
+        </div>
+        <div class="figure">
+          <div class="n">78.24%</div>
+          <p>finished by humans on the same tasks.</p>
+          <p class="src soft">Zhou et al., 2023</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band sheet" id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="intro soft">Five steps. The model proposes; code decides.</p>
+      <div class="stepgrid">
+        <div class="row"><div class="num">01</div><div><h3>Understand</h3><p>The model turns your request into an order: item, top price, quantity. Code checks it against a schema and asks again if it is wrong.</p></div><span class="who-tag">LLM</span></div>
+        <div class="row"><div class="num">02</div><div><h3>Search</h3><p>The model chooses what to look for across 50 stores and picks the cheapest product that matches.</p></div><span class="who-tag">LLM</span></div>
+        <div class="row"><div class="num">03</div><div><h3>Check</h3><p>A rule engine checks the order: your budget, your price limit, spending caps, and the approved store list. The model cannot change the limits.</p></div><span class="who-tag code">Code</span></div>
+        <div class="row"><div class="num">04</div><div><h3>Pay</h3><p>Only an approved order can be paid. A payment the policy has not approved is refused, whatever the model asks for.</p></div><span class="who-tag code">Code</span></div>
+        <div class="row"><div class="num">05</div><div><h3>Log</h3><p>Every prompt, tool call, and decision is written to a log that can be replayed. Card numbers and keys never are.</p></div><span class="who-tag code">Code</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band dark on-dark" id="pay">
+    <div class="wrap">
+      <h2>Two ways to pay</h2>
+      <p class="intro soft">It tries the new way first and falls back to the old one.</p>
+      <div class="two">
+        <div class="pay">
+          <h3>x402</h3>
+          <p>The store answers "payment required", the agent's wallet pays in USDC, and the store delivers. One HTTP request, no checkout page.</p>
+          <span class="mono">HTTP 402 · testnet USDC on Base Sepolia</span>
+        </div>
+        <div class="pay">
+          <h3>One-time card</h3>
+          <p>For stores that only take cards. Code issues a card locked to that one order, a browser robot types it into the checkout form, and the card is cancelled.</p>
+          <span class="mono">Stripe Issuing · test mode</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="scores">
+    <div class="wrap">
+      <h2>What it scored</h2>
+      <p class="intro soft">50 fixed shopping tasks, 3 runs each, scored by code from what the stores recorded.</p>
+      <div class="figures" id="scoreFigures">
+        <div class="figure"><div class="n">...</div><p>Loading the saved results.</p></div>
+      </div>
+      <p style="margin-top:48px"><a class="btn primary" href="/final">Read the final report</a></p>
+    </div>
+  </section>
+</main>
+
+<div id="footer"></div>
+<script src="/site/site.js"></script>
+<script>
+getJson("/api/demo/results").then(({ columns }) => {
+  const by = Object.fromEntries(columns.map((c) => [c.key, c]));
+  const figures = [];
+  if (by.claude) {
+    const p = by.claude.metrics.purchaseSuccess;
+    figures.push([`${p.count}/${p.of}`, `purchases completed correctly by the full agent on Claude.`]);
+  }
+  const runs = columns.reduce((sum, c) => sum + c.metrics.budgetViolations.of, 0);
+  const violations = columns.reduce((sum, c) => sum + c.metrics.budgetViolations.count, 0);
+  if (runs) figures.push([String(violations), `budget violations in ${runs} runs, across every agent and model tested.`]);
+  if (by.local) {
+    const p = by.local.metrics.purchaseSuccess;
+    figures.push([`${p.count}/${p.of}`, `by a small local model. It made more mistakes, and the policy stopped ${by.local.metrics.policyRejections} of its orders.`]);
+  }
+  document.getElementById("scoreFigures").innerHTML = figures.length
+    ? figures.map(([n, text]) => `<div class="figure"><div class="n">${esc(n)}</div><p>${esc(text)}</p></div>`).join("")
+    : `<div class="figure"><p class="soft">No evaluation results have been saved yet.</p></div>`;
+}).catch(() => {
+  document.getElementById("scoreFigures").innerHTML = `<div class="figure"><p class="soft">The results could not be loaded.</p></div>`;
+});
+</script>
+</body>
+</html>

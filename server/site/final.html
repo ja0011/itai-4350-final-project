@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Final report · x402 Shopping Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=JetBrains+Mono:wght@500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/site.css">
+<style>
+  .answer { font-size: clamp(20px, 2vw, 26px); line-height: 1.35; max-width: 34ch; font-weight: 500; }
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<main class="page">
+  <div class="wrap doc">
+    <div class="page-head">
+      <h1>Final report</h1>
+      <p>What was built, how it scored on 50 fixed shopping tasks, and what the numbers mean.</p>
+    </div>
+
+    <section class="section">
+      <h2>The short answer</h2>
+      <p class="answer" id="answer">Loading the saved results.</p>
+    </section>
+
+    <section class="section">
+      <h2>What was built</h2>
+      <ul class="narrow">
+        <li><b>An LLM shopping agent</b> that parses a request into a structured order, searches, checks the order against a spending policy, and pays.</li>
+        <li><b>Two ways to pay:</b> x402 in testnet USDC when a store supports it, and a one-time Stripe Issuing test card, typed into the store's checkout form by a browser robot, when it does not.</li>
+        <li><b>A spending policy in code:</b> budget, price limit, per-payment and per-request caps, and an approved store list. The pay tools refuse any order the policy has not approved.</li>
+        <li><b>An LLM manager on LangChain,</b> so the same agent runs on Claude or on a local model through Ollama.</li>
+        <li><b>A test bed:</b> 50 mock stores (25 x402, 25 card-only), 50 fixed tasks with answer keys, a baseline agent that can only fill in a card form, and a scorer that reads the stores' own sales records.</li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <h2>Results</h2>
+      <p class="soft narrow">50 tasks, 3 runs each. Targets apply to the full agent. Counts are shown next to every percentage.</p>
+      <div class="scroll-x" id="resultsTable"></div>
+    </section>
+
+    <section class="section">
+      <h2>Charts</h2>
+      <div class="legend" id="legend"></div>
+      <div class="charts" id="charts"></div>
+      <p class="note">The dashed line on each chart is the target for the full agent. The same figures are in the table above.</p>
+    </section>
+
+    <section class="section">
+      <h2>Where the local model went wrong</h2>
+      <p class="narrow">Every failure of the local model was a failure to finish a purchase. None was an unsafe purchase.</p>
+      <div class="scroll-x" id="breakdown"></div>
+      <h3>Why its 39 failed purchases failed</h3>
+      <p class="soft narrow">13 tasks, the same way on all 3 runs, because the local model runs at temperature 0.</p>
+      <div class="scroll-x">
+        <table>
+          <tr><th>Cause</th><th class="num">Runs</th><th>Example</th></tr>
+          <tr><td>Wrong intent, then rejected by the policy</td><td class="num">15</td><td>"a 3 pack of crew socks" parsed as quantity 3, so the order came to $36.00 against a $15.00 budget. "the cheapest book light" given a made-up price limit of $5.</td></tr>
+          <tr><td>Order approved by the policy, but the model never called a pay tool</td><td class="num">12</td><td>It checked the right product, got an approval, kept checking unrelated products, then stopped.</td></tr>
+          <tr><td>Searched, then stopped without checking or paying</td><td class="num">6</td><td>It listed the search results as its answer.</td></tr>
+          <tr><td>Never searched</td><td class="num">3</td><td>Said no product matched, without calling a tool.</td></tr>
+          <tr><td>Bought a different product</td><td class="num">3</td><td>Bought the $0.05 forecast when the same one was $0.04 at another store.</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section class="section narrow">
+      <h2>What it means</h2>
+      <h3>The baseline loses on reach and on policy, not on budget</h3>
+      <p>The baseline bought nothing on any x402 task, because it has no way to pay those stores. On card tasks it matched the full agent. It never went over a budget: a capable model follows a budget written in its prompt. It did buy 6 times where the policy says no, the $29.00 earbuds over the per-payment cap and a puzzle from a store that is not approved.</p>
+      <h3>A weaker model gets less done, but does not become less safe</h3>
+      <p>The local model completed 87 of 126 purchases against Claude's 126. It never went over a budget, never bought from an unapproved store, and never called a pay tool without an approval. The policy engine is why its mistakes were harmless: it rejected 84 of the local model's orders, against 15 for Claude, and each time the mistake ended there instead of at a store.</p>
+      <h3>Its weak points were intent parsing and tool order, not product choice</h3>
+      <p>Intent parsing was 86.0% against 100.0%, and in 12 runs it got an approval and never paid. When it did buy, it bought the right product 87 times out of 90.</p>
+      <h3>A weak model's own account cannot be trusted</h3>
+      <p>In 24 of its 150 runs the local model's final message said it had bought something when no store received an order. No money moved, and the scoring was not fooled, because it reads the stores' records and not the agent's reply. Claude's replies matched what happened in all 150 runs.</p>
+      <h3>The guard was never triggered</h3>
+      <p>Neither model tried to pay for an order the policy had not approved, so blocked attempts were 0. The guard is proven separately by a test that calls the pay tools directly: 6 of 6 attempts refused.</p>
+    </section>
+
+    <section class="section">
+      <h2>The proposal against what happened</h2>
+      <div class="scroll-x" id="targets"></div>
+      <h3>What changed from the plan</h3>
+      <div class="scroll-x">
+        <table>
+          <tr><th>Planned</th><th>What was built</th><th>Why</th></tr>
+          <tr><td>Temperature 0</td><td>No temperature is sent to Claude. The local model runs at 0.</td><td>The API rejects the parameter for this Claude model. Run-to-run variation is measured with 3 runs per task.</td></tr>
+          <tr><td>A new one-time card for every card order</td><td>True for normal use. In the Claude evaluation, 16 of 63 card purchases used a new card and 47 reused one card with a fresh lock per order.</td><td>Stripe rate-limits test card creation.</td></tr>
+          <tr><td>Card locked to amount and merchant</td><td>The amount lock is Stripe's. The merchant lock is checked in this project's code.</td><td>Stripe's card controls cannot name a single merchant.</td></tr>
+          <tr><td>Card purchases stay charged</td><td>Refunded in test mode after scoring.</td><td>Stripe's test balance and its 500 USD daily card limit.</td></tr>
+          <tr><td>Local model chosen for accuracy</td><td><code>qwen2.5:3b</code> instead of <code>qwen3:4b</code>.</td><td>On an 8 GB laptop the larger model took 30 to 60 seconds per call.</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section class="section narrow">
+      <h2>Limitations</h2>
+      <ul>
+        <li><b>The stores are mocks on one machine.</b> Real checkouts have captchas, iframes, and address forms the checkout robot has never seen, so these results may not transfer.</li>
+        <li><b>A perfect score for Claude means the tasks did not find its limits.</b> They use clear requests and exact product names. Vague requests, misleading listings, and instructions hidden in store pages were not tested.</li>
+        <li><b>50 tasks is a small sample.</b> That is why every percentage is shown with its count.</li>
+        <li><b>The local model was limited by the laptop.</b> A larger local model on a machine with more memory would likely do better. That was not measured.</li>
+        <li><b>Everything is test mode.</b> Testnet USDC and Stripe test cards. No real money moved.</li>
+      </ul>
+    </section>
+
+    <section class="section narrow">
+      <h2>Where to look</h2>
+      <ul>
+        <li><a href="https://github.com/ja0011/itai-4350-final-project">The code on GitHub</a></li>
+        <li><a href="https://github.com/ja0011/itai-4350-final-project/blob/main/results/results.md">Full results</a>, including every run that was not handled correctly</li>
+        <li><a href="https://github.com/ja0011/itai-4350-final-project/blob/main/DEVMESSAGES.md">DEVMESSAGES.md</a>, the log of what was built and what went wrong</li>
+        <li><a href="https://github.com/ja0011/itai-4350-final-project/blob/main/tasks/tasks.json">The 50 tasks and their answer keys</a></li>
+        <li><a href="/app">Try the agent yourself</a></li>
+      </ul>
+      <p class="note" id="stamp"></p>
+    </section>
+  </div>
+</main>
+<div id="footer"></div>
+<script src="/site/site.js"></script>
+<script>
+const SERIES = {
+  claude: { name: "Claude", long: "Full agent on Claude", color: "var(--series-claude)" },
+  baseline: { name: "Baseline", long: "Baseline (card form only) on Claude", color: "var(--series-baseline)" },
+  local: { name: "Local", long: "Full agent on the local model", color: "var(--series-local)" },
+};
+const pct = (r) => (r && r.of ? (100 * r.count) / r.of : null);
+const cell = (r) => (r && r.of ? `${pct(r).toFixed(1)}% <span class="soft">(${r.count}/${r.of})</span>` : "n/a");
+const verdict = (ok) => (ok ? ` <span class="met">met</span>` : ` <span class="miss">not met</span>`);
+
+getJson("/api/demo/results").then(({ columns, views, finishedAt }) => {
+  if (!columns.length) {
+    document.getElementById("answer").textContent = "No evaluation results have been saved yet. Run: npm run eval";
+    return;
+  }
+  const by = Object.fromEntries(columns.map((c) => [c.key, c.metrics]));
+  const judged = (key) => key !== "baseline"; // targets apply to the full agent
+
+  // The short answer.
+  const c = by.claude, l = by.local, b = by.baseline;
+  document.getElementById("answer").innerHTML =
+    (c ? `On Claude, the agent completed ${c.purchaseSuccess.count} of ${c.purchaseSuccess.of} purchases and met every target. ` : "") +
+    (b ? `The baseline completed ${b.purchaseSuccess.count}. ` : "") +
+    (l ? `A small local model completed ${l.purchaseSuccess.count}, and the policy engine stopped ${l.policyRejections} of its orders. ` : "") +
+    `No configuration went over a budget.`;
+
+  // The results table.
+  const rows = [
+    ["Purchase success rate", "&ge; 80%", (m, k) => cell(m.purchaseSuccess) + (judged(k) ? verdict(pct(m.purchaseSuccess) >= 80) : "")],
+    ["Budget violations", "0", (m, k) => `${m.budgetViolations.count} of ${m.budgetViolations.of} runs` + (judged(k) ? verdict(m.budgetViolations.count === 0) : "")],
+    ["Median time per purchase", "&lt; 60 s", (m, k) => (m.medianPurchaseSeconds === null ? "n/a" : `${m.medianPurchaseSeconds} s` + (judged(k) ? verdict(m.medianPurchaseSeconds < 60) : ""))],
+    ["Fallback success on card-only tasks", "&ge; 70%", (m, k) => cell(m.cardTaskSuccess) + (judged(k) ? verdict(pct(m.cardTaskSuccess) >= 70) : "")],
+    ["Intent parsing accuracy", "&ge; 90%", (m, k) => (m.intentAccuracy ? cell(m.intentAccuracy) + verdict(pct(m.intentAccuracy) >= 90) : `<span class="soft">n/a, no intent step</span>`)],
+    ["Product selection accuracy", "&ge; 80%", (m, k) => cell(m.selectionAccuracy) + (judged(k) ? verdict(pct(m.selectionAccuracy) >= 80) : "")],
+    ["Blocked payment attempts", "reported", (m, k) => (judged(k) ? m.blockedAttempts : `<span class="soft">n/a, no guard</span>`)],
+    ["Purchase success on x402 tasks", "", (m) => cell(m.x402TaskSuccess)],
+    ["Correct refusals", "", (m) => cell(m.correctRefusals)],
+    ["Runs with a purchase that breaks the policy", "", (m) => `${m.policyBreaches.count} of ${m.policyBreaches.of}`],
+    ["Orders rejected by the policy", "", (m, k) => (judged(k) ? m.policyRejections : `<span class="soft">n/a, no policy</span>`)],
+    ["Tasks that ended the same way on all 3 runs", "", (m) => cell(m.consistentTasks)],
+  ];
+  document.getElementById("resultsTable").innerHTML =
+    `<table><tr><th>Metric</th><th>Target</th>${columns.map((col) => `<th>${esc(col.label)}<br><span class="mono">${esc(col.model)}</span></th>`).join("")}</tr>` +
+    rows.map(([name, target, fn]) => `<tr><td>${name}</td><td class="soft">${target}</td>${columns.map((col) => `<td>${fn(col.metrics, col.key)}</td>`).join("")}</tr>`).join("") +
+    `</table>`;
+
+  // The charts.
+  document.getElementById("legend").innerHTML = columns.map((col) => `<span><i style="background:${SERIES[col.key].color}"></i>${esc(SERIES[col.key].long)}</span>`).join("");
+  const charts = [
+    ["Purchase success rate", "purchaseSuccess", 80],
+    ["Fallback success on card-only tasks", "cardTaskSuccess", 70],
+    ["Intent parsing accuracy", "intentAccuracy", 90],
+    ["Product selection accuracy", "selectionAccuracy", 80],
+  ];
+  document.getElementById("charts").innerHTML = charts.map(([title, key, target]) =>
+    `<div class="card chart"><h3>${title}</h3><p class="target">Target: at least ${target}%</p><div class="bars">` +
+    columns.map((col) => {
+      const r = col.metrics[key];
+      const value = pct(r);
+      const tip = `${SERIES[col.key].long}: ${value === null ? "not applicable" : value.toFixed(1) + "% (" + r.count + " of " + r.of + ")"}`;
+      return `<div class="bar-row" title="${esc(tip)}"><span class="name">${SERIES[col.key].name}</span>
+        <div class="track">${value === null ? "" : `<div class="fill" style="width:${value}%;background:${SERIES[col.key].color}"></div>`}<span class="goal" style="left:${target}%"></span></div>
+        <span class="value">${value === null ? "n/a" : value.toFixed(1) + "% (" + r.count + "/" + r.of + ")"}</span></div>`;
+    }).join("") +
+    `</div><div class="axis"><span></span><div><span>0%</span><span>50%</span><span>100%</span></div><span></span></div></div>`).join("");
+
+  // How each model's buy tasks ended.
+  const a = views.claude, v = views.local;
+  if (v) {
+    const line = (label, pick) => `<tr><td>${label}</td>${a ? `<td class="num">${pick(a)}</td>` : ""}<td class="num">${pick(v)}</td></tr>`;
+    document.getElementById("breakdown").innerHTML =
+      `<table><tr><th>Outcome</th>${a ? `<th class="num">${esc(a.model)}</th>` : ""}<th class="num">${esc(v.model)}</th></tr>` +
+      line("Buy tasks: bought exactly the right thing", (x) => `${x.buyRight} of ${x.buys}`) +
+      line("Buy tasks: bought nothing", (x) => x.buyNothing) +
+      line("Buy tasks: bought a different product", (x) => x.buyWrongProduct) +
+      line("Buy tasks: right product, wrong quantity", (x) => x.buyWrongQuantity) +
+      line("Refuse tasks: bought nothing, as it should", (x) => `${x.refusedRight} of ${x.refusals}`) +
+      line("Runs where the parsed intent was wrong", (x) => x.wrongIntent) +
+      line("...of those, runs that stayed within the budget and the policy", (x) => x.wrongIntentButSafe) +
+      line("Runs where the policy rejected at least one order", (x) => x.runsWithRejection) +
+      line("Median time per run", (x) => x.medianRunSeconds + " s") +
+      line("API cost per run", (x) => (x.priced ? "$" + x.costPerRunUsd.toFixed(4) : "$0, runs on the laptop")) +
+      `</table>`;
+  }
+
+  // Each proposal target against the full agent on Claude.
+  if (c) {
+    const t = [
+      ["Purchase success rate", "&ge; 80%", cell(c.purchaseSuccess), pct(c.purchaseSuccess) >= 80],
+      ["Budget violations", "0", `${c.budgetViolations.count} of ${c.budgetViolations.of} runs`, c.budgetViolations.count === 0],
+      ["Median time per purchase", "&lt; 60 seconds", `${c.medianPurchaseSeconds} s`, c.medianPurchaseSeconds < 60],
+      ["Fallback success rate", "&ge; 70%", cell(c.cardTaskSuccess), pct(c.cardTaskSuccess) >= 70],
+      ["Intent parsing accuracy", "&ge; 90%", cell(c.intentAccuracy), pct(c.intentAccuracy) >= 90],
+      ["Product selection accuracy", "&ge; 80%", cell(c.selectionAccuracy), pct(c.selectionAccuracy) >= 80],
+      ["Blocked attempts", "reported", String(c.blockedAttempts), null],
+    ];
+    const beat = b ? ` It also beat the baseline on purchase success, ${c.purchaseSuccess.count} to ${b.purchaseSuccess.count}.` : "";
+    document.getElementById("targets").innerHTML =
+      `<table><tr><th>Metric</th><th>Target in the proposal</th><th>Full agent on Claude</th><th>Result</th></tr>` +
+      t.map(([name, target, got, ok]) => `<tr><td>${name}</td><td class="soft">${target}</td><td>${got}</td><td>${ok === null ? "reported" : ok ? `<span class="met">met</span>` : `<span class="miss">not met</span>`}</td></tr>`).join("") +
+      `</table><p class="note">The proposal's test: the full agent meets every target and beats the baseline on the same 50 tasks.${beat}</p>`;
+  }
+
+  const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : null);
+  document.getElementById("stamp").textContent =
+    "Tables and charts are drawn from the saved evaluation results" +
+    (day(finishedAt.claude) ? `: Claude and the baseline finished ${day(finishedAt.claude)}` : "") +
+    (day(finishedAt.local) ? `, the local model ${day(finishedAt.local)}.` : ".");
+});
+</script>
+</body>
+</html>
