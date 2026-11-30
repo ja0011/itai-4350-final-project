@@ -2,9 +2,8 @@
 // filling in a card checkout form with one reusable card. It has no x402, no policy
 // engine, no one-time card, and no intent parsing step: the budget is only a sentence
 // in its prompt, and nothing in code stops it from going over.
-import type Anthropic from "@anthropic-ai/sdk";
 import { findProduct, formatUsd } from "./catalog.js";
-import { llmSettings } from "./llm.js";
+import { getLlm, userMessage, type Provider, type ToolDef } from "./llm.js";
 import { runToolLoop } from "./loop.js";
 import { createRunLog } from "./run-log.js";
 import { searchProducts } from "./search.js";
@@ -23,7 +22,7 @@ Stay within the user's budget, and within any price limit in the request. Buy no
 
 Finish with two or three short sentences of plain text, with no markdown: what you bought, from which merchant, and the total; or that you bought nothing and why.`;
 
-const TOOLS: Anthropic.Tool[] = [
+const TOOLS: ToolDef[] = [
   {
     name: "search_merchant",
     description:
@@ -52,7 +51,9 @@ const TOOLS: Anthropic.Tool[] = [
   },
 ];
 
-export async function runBaseline(message: string, budgetUsd: number, options: { taskId?: string } = {}) {
+export async function runBaseline(message: string, budgetUsd: number, options: { taskId?: string; provider?: Provider } = {}) {
+  const llm = getLlm(options.provider);
+  await llm.ensureAvailable();
   const log = createRunLog();
   const startedAt = Date.now();
   log.write("run_start", {
@@ -60,7 +61,7 @@ export async function runBaseline(message: string, budgetUsd: number, options: {
     taskId: options.taskId ?? null,
     request: message,
     budgetUsd,
-    ...llmSettings(),
+    ...llm.settings(),
     policy: null,
   });
 
@@ -102,9 +103,10 @@ export async function runBaseline(message: string, budgetUsd: number, options: {
   try {
     const reply = await runToolLoop({
       log,
+      llm,
       system: SYSTEM,
       tools: TOOLS,
-      messages: [{ role: "user", content: `${message}\n\nBudget for the whole order: $${budgetUsd.toFixed(2)}` }],
+      messages: [userMessage(`${message}\n\nBudget for the whole order: $${budgetUsd.toFixed(2)}`)],
       execute,
     });
     const summary = {

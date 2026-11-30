@@ -3,8 +3,8 @@
 // Does not need the store running.
 import "./env.js";
 import { readFileSync } from "node:fs";
-import Anthropic from "@anthropic-ai/sdk";
-import { MODEL, getAnthropic, llmSettings } from "./llm.js";
+import { ChatAnthropic } from "@langchain/anthropic";
+import { ANTHROPIC_MODEL, getLlm, userMessage } from "./llm.js";
 
 let failures = 0;
 const check = (ok: boolean, label: string, detail = "") => {
@@ -26,35 +26,32 @@ check(drifted.length === 0, "every installed version is the pinned one", drifted
 const lock = readJson("../package-lock.json") as { packages: Record<string, { version?: string }> };
 const unlocked = pinned.filter(([name, spec]) => lock.packages[`node_modules/${name}`]?.version !== spec);
 check(unlocked.length === 0, "package-lock.json agrees", unlocked.map(([n]) => n).join(", "));
-for (const name of ["@anthropic-ai/sdk", "@coinbase/cdp-sdk", "@x402/fetch", "@x402/express", "stripe", "playwright", "zod"]) {
+for (const name of ["@langchain/core", "@langchain/anthropic", "@langchain/ollama", "@coinbase/cdp-sdk", "@x402/fetch", "@x402/express", "stripe", "playwright", "zod"]) {
   console.log(`      ${name} ${pkg.dependencies[name]}`);
 }
 
 // ---------- 2. Model settings ----------
 console.log("\nModel settings");
-const settings = llmSettings();
-console.log(`      ${JSON.stringify(settings)}`);
-check(!/latest|^claude-[a-z]+$/.test(MODEL), "the model ID names an exact version", MODEL);
+const llm = getLlm("anthropic");
+console.log(`      ${JSON.stringify(llm.settings())}`);
+check(!/latest|^claude-[a-z]+$/.test(ANTHROPIC_MODEL), "the Claude model ID names an exact version", ANTHROPIC_MODEL);
 
-const ask = (extra: Partial<Anthropic.MessageCreateParamsNonStreaming>) =>
-  getAnthropic().messages.create({
-    model: MODEL,
-    max_tokens: 200,
-    output_config: { effort: "low" },
-    messages: [{ role: "user", content: "Reply with the single word: ok" }],
-    ...extra,
-  });
-
-const plain = await ask({});
-check(plain.model.startsWith(MODEL), "a call with the pinned settings succeeds", `answered by ${plain.model}`);
+const plain = await llm.complete({ purpose: "check", system: "You are a connection test.", messages: [userMessage("Reply with the single word: ok")] });
+check(plain.model.startsWith(ANTHROPIC_MODEL), "a call with the pinned settings succeeds", `answered by ${plain.model}`);
 
 try {
-  // The installed SDK has no temperature parameter in its types, so it is added untyped.
-  await ask({ temperature: 0 } as object);
+  // Outside the manager on purpose: the manager never sends a temperature to Claude.
+  await new ChatAnthropic({ model: ANTHROPIC_MODEL, maxTokens: 200, temperature: 0, maxRetries: 0 }).invoke("Reply with the single word: ok");
   check(false, "temperature 0 is rejected by this model", "the call unexpectedly succeeded, so temperature 0 could be set after all");
 } catch (error) {
-  const rejected = error instanceof Anthropic.BadRequestError;
-  check(rejected, "temperature 0 is rejected by this model", rejected ? `HTTP ${error.status}: ${error.message.slice(0, 140)}` : String(error));
+  const status = (error as { status?: number }).status;
+  const message = error instanceof Error ? error.message : String(error);
+  // The API answers HTTP 400. Newer LangChain versions know this and refuse before sending.
+  check(
+    /temperature/i.test(message),
+    "temperature 0 is rejected by this model",
+    `${status ? `HTTP ${status}` : "refused by LangChain before sending"}: ${message.slice(0, 140)}`,
+  );
 }
 
 console.log(failures === 0 ? "\nPASS" : `\nFAILED: ${failures} check(s)`);

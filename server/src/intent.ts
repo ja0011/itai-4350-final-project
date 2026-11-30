@@ -1,9 +1,8 @@
 // Intent parsing: the LLM turns a shopping request and a budget into a structured
 // order, {item, max_price, quantity}. The output is validated with zod, and a
 // rejected answer is sent back with the reasons for up to MAX_RETRIES retries.
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { INTENT_EFFORT, MODEL, getAnthropic } from "./llm.js";
+import { getLlm, userMessage, type LlmManager, type LlmResponse } from "./llm.js";
 
 export const MAX_RETRIES = 2;
 export const MAX_QUANTITY = 20;
@@ -19,9 +18,15 @@ export const IntentSchema = z.strictObject({
 
 export type Intent = z.infer<typeof IntentSchema>;
 
-// What the API is asked to produce. Structured outputs guarantee this JSON shape but
-// cannot express the range checks above, so IntentSchema still decides what is valid.
-const WireSchema = z.object({ item: z.string(), max_price: z.number(), quantity: z.int() });
+// What the model is asked to produce, as JSON Schema. Both providers constrain the answer
+// to this shape, but it cannot express the range checks above, so IntentSchema still
+// decides what is valid.
+const INTENT_JSON_SCHEMA = {
+  type: "object",
+  properties: { item: { type: "string" }, max_price: { type: "number" }, quantity: { type: "integer" } },
+  required: ["item", "max_price", "quantity"],
+  additionalProperties: false,
+};
 
 export const INTENT_SYSTEM = `You turn a shopping request into a structured order. Reply with JSON only.
 
@@ -32,23 +37,29 @@ Fields:
 
 Do not decide whether the order is affordable or possible. Only describe what was asked for.`;
 
-/** One model call. Returns the raw text of the answer. */
-export type Complete = (prompt: string) => Promise<string>;
+/** What the run log keeps about the model call behind an attempt. */
+export type CallInfo = Pick<LlmResponse, "model" | "provider" | "latencyMs" | "usage" | "reasoning">;
+
+/** One model call. Returns the raw text of the answer, with details of the call if there was one. */
+export type Complete = (prompt: string) => Promise<string | { text: string; call: CallInfo }>;
 
 /** Thrown by a Complete when the model gave no usable answer. Counts as a failed attempt. */
 export class NoAnswerError extends Error {}
 
-const callClaude: Complete = async (prompt) => {
-  const response = await getAnthropic().messages.create({
-    model: MODEL,
-    max_tokens: 4000,
-    system: INTENT_SYSTEM,
-    output_config: { effort: INTENT_EFFORT, format: zodOutputFormat(WireSchema) },
-    messages: [{ role: "user", content: prompt }],
-  });
-  if (response.stop_reason !== "end_turn") throw new NoAnswerError(`model stopped with ${response.stop_reason}`);
-  return response.content.map((block) => (block.type === "text" ? block.text : "")).join("");
-};
+/** A Complete that asks the given model through the LLM manager. */
+export const modelCompleter =
+  (llm: LlmManager): Complete =>
+  async (prompt) => {
+    const response = await llm.complete({
+      purpose: "intent",
+      system: INTENT_SYSTEM,
+      messages: [userMessage(prompt)],
+      jsonSchema: INTENT_JSON_SCHEMA,
+    });
+    if (response.stopReason !== "end") throw new NoAnswerError(`model stopped with ${response.stopReason}`);
+    const { model, provider, latencyMs, usage, reasoning } = response;
+    return { text: response.text, call: { model, provider, latencyMs, usage, reasoning } };
+  };
 
 /** Validates one raw answer. Returns the intent, or the reasons it was rejected. */
 export function validateIntent(raw: string, budgetUsd: number): { intent: Intent } | { problems: string[] } {
@@ -68,7 +79,7 @@ export function validateIntent(raw: string, budgetUsd: number): { intent: Intent
   return { intent: parsed.data };
 }
 
-export type IntentAttempt = { attempt: number; prompt: string; raw: string | null; problems: string[] };
+export type IntentAttempt = { attempt: number; prompt: string; raw: string | null; problems: string[]; call?: CallInfo };
 
 export type IntentResult =
   | { ok: true; intent: Intent; attempts: IntentAttempt[] }
@@ -76,12 +87,12 @@ export type IntentResult =
 
 /**
  * Parses a request into an intent. Makes at most 1 + MAX_RETRIES model calls.
- * API errors (bad key, network) are thrown, not retried here: the SDK already retries those.
+ * API errors (bad key, network) are thrown, not retried here: the provider client already retries those.
  */
 export async function parseIntent(
   request: string,
   budgetUsd: number,
-  complete: Complete = callClaude,
+  complete: Complete = modelCompleter(getLlm()),
 ): Promise<IntentResult> {
   if (!Number.isFinite(budgetUsd) || budgetUsd <= 0) throw new Error("budget must be a positive number of dollars");
 
@@ -91,12 +102,15 @@ export async function parseIntent(
 
   for (let attempt = 1; attempt <= 1 + MAX_RETRIES; attempt++) {
     let raw: string | null = null;
+    let call: CallInfo | undefined;
     let problems: string[];
     try {
-      raw = await complete(prompt);
+      const answer = await complete(prompt);
+      raw = typeof answer === "string" ? answer : answer.text;
+      call = typeof answer === "string" ? undefined : answer.call;
       const checked = validateIntent(raw, budgetUsd);
       if ("intent" in checked) {
-        attempts.push({ attempt, prompt, raw, problems: [] });
+        attempts.push({ attempt, prompt, raw, problems: [], call });
         return { ok: true, intent: checked.intent, attempts };
       }
       problems = checked.problems;
@@ -104,7 +118,7 @@ export async function parseIntent(
       if (!(error instanceof NoAnswerError)) throw error;
       problems = [error.message];
     }
-    attempts.push({ attempt, prompt, raw, problems });
+    attempts.push({ attempt, prompt, raw, problems, call });
     // The retry is a fresh request that shows the rejected answer and why it was rejected.
     prompt =
       `${base}\n\nYour previous answer was rejected.\n` +

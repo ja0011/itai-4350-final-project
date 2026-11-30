@@ -8,6 +8,7 @@ import { paymentMiddlewareFromHTTPServer } from "@x402/express";
 import { runAgent } from "./agent.js";
 import { runBaseline } from "./baseline.js";
 import { PRODUCTS, formatUsd } from "./catalog.js";
+import { DEFAULT_PROVIDER, LlmUnavailableError, isProvider } from "./llm.js";
 import { merchantRouter } from "./merchant-pages.js";
 import { policyLimits } from "./tools.js";
 import { getBalanceFields, getBuyerAddress, getPurchases } from "./wallet.js";
@@ -80,8 +81,18 @@ app.post("/api/chat", async (req, res) => {
     const taskId = typeof req.body?.taskId === "string" ? req.body.taskId : undefined;
     // { "agent": "baseline" } runs the card-form-only baseline instead of the full agent.
     const run = req.body?.agent === "baseline" ? runBaseline : runAgent;
-    res.json(await run(message, budget, { taskId }));
+    // { "provider": "ollama" } uses the local model for this request instead of LLM_PROVIDER.
+    const provider = req.body?.provider ?? DEFAULT_PROVIDER;
+    if (!isProvider(provider)) {
+      res.status(400).json({ error: 'provider must be "anthropic" or "ollama".' });
+      return;
+    }
+    res.json(await run(message, budget, { taskId, provider }));
   } catch (error) {
+    if (error instanceof LlmUnavailableError) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
     console.error("Agent failed:", error instanceof Error ? error.message : "unknown error");
     res.status(500).json({ error: "The agent failed. Check the server logs." });
   }

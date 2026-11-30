@@ -25,7 +25,7 @@ import {
   type RunRecord,
   type Task,
 } from "./eval-score.js";
-import { llmSettings } from "./llm.js";
+import { getLlm } from "./llm.js";
 import type { Order } from "./orders.js";
 import { POLICY } from "./policy.js";
 
@@ -73,7 +73,7 @@ function finish(records: RunRecord[]) {
     repeats,
     taskCount: tasks.length,
     tasksSha256,
-    settings: llmSettings(),
+    settings: getLlm().settings(),
     complete,
   };
   mkdirSync(RESULTS_DIR, { recursive: true });

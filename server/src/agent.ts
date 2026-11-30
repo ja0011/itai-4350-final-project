@@ -1,10 +1,9 @@
 // AI shopping agent. The LLM parses the request into a structured order, searches,
 // picks a product, and chooses the payment path. Code enforces the policy and moves
 // the money (see tools.ts and policy.ts). Every step is written to the run log.
-import type Anthropic from "@anthropic-ai/sdk";
 import { formatUsd } from "./catalog.js";
-import { INTENT_SYSTEM, parseIntent, type Intent } from "./intent.js";
-import { INTENT_EFFORT, MODEL, llmSettings } from "./llm.js";
+import { INTENT_SYSTEM, modelCompleter, parseIntent, type Intent } from "./intent.js";
+import { getLlm, userMessage, type LlmManager, type Provider } from "./llm.js";
 import { runToolLoop } from "./loop.js";
 import { createRunLog, type RunLog } from "./run-log.js";
 import { TOOLS, createRun, executeTool, policyLimits, type Run } from "./tools.js";
@@ -28,11 +27,16 @@ Finish with two or three short sentences of plain text, with no markdown: what y
 export type AgentOptions = {
   /** Set by the eval runner so a log can be matched to its task. */
   taskId?: string;
+  /** Which model to use. Defaults to LLM_PROVIDER. */
+  provider?: Provider;
 };
 
 type Finish = { reply: string; intent: Intent | null; intentAttempts: number };
 
 export async function runAgent(message: string, budgetUsd: number, options: AgentOptions = {}) {
+  const llm = getLlm(options.provider);
+  // Fail before anything is logged or bought if the chosen model does not respond.
+  await llm.ensureAvailable();
   const log = createRunLog();
   const startedAt = Date.now();
   log.write("run_start", {
@@ -40,13 +44,13 @@ export async function runAgent(message: string, budgetUsd: number, options: Agen
     taskId: options.taskId ?? null,
     request: message,
     budgetUsd,
-    ...llmSettings(),
+    ...llm.settings(),
     policy: policyLimits(),
   });
 
   let run: Run | null = null;
   try {
-    const finish = await work(message, budgetUsd, log, (created) => (run = created));
+    const finish = await work(message, budgetUsd, llm, log, (created) => (run = created));
     return await end(log, startedAt, run, finish);
   } catch (error) {
     log.write("run_end", {
@@ -88,19 +92,31 @@ async function end(log: RunLog, startedAt: number, run: Run | null, finish: Fini
   };
 }
 
-async function work(message: string, budgetUsd: number, log: RunLog, onRun: (run: Run) => void): Promise<Finish> {
+async function work(
+  message: string,
+  budgetUsd: number,
+  llm: LlmManager,
+  log: RunLog,
+  onRun: (run: Run) => void,
+): Promise<Finish> {
   // Step 1: structured intent. Without a valid one, nothing is bought.
-  const parsed = await parseIntent(message, budgetUsd);
+  const parsed = await parseIntent(message, budgetUsd, modelCompleter(llm));
   for (const attempt of parsed.attempts) {
     log.write("llm_request", {
       purpose: "intent",
       attempt: attempt.attempt,
-      model: MODEL,
-      effort: INTENT_EFFORT,
+      provider: llm.provider,
+      model: llm.model,
       system: INTENT_SYSTEM,
       messages: [{ role: "user", content: attempt.prompt }],
     });
-    log.write("llm_response", { purpose: "intent", attempt: attempt.attempt, text: attempt.raw, problems: attempt.problems });
+    log.write("llm_response", {
+      purpose: "intent",
+      attempt: attempt.attempt,
+      text: attempt.raw,
+      problems: attempt.problems,
+      ...(attempt.call ?? {}),
+    });
   }
   log.write("intent_result", {
     ok: parsed.ok,
@@ -122,17 +138,16 @@ async function work(message: string, budgetUsd: number, log: RunLog, onRun: (run
   const done = (reply: string): Finish => ({ reply, intent, intentAttempts: parsed.attempts.length });
 
   // Step 2: the tool-use loop works from the request and the parsed order.
-  const messages: Anthropic.MessageParam[] = [
-    {
-      role: "user",
-      content:
-        `${message}\n\nParsed order: ${JSON.stringify(intent)}\n` + `Budget for the whole order: ${formatUsd(run.budgetCents)}`,
-    },
+  const messages = [
+    userMessage(
+      `${message}\n\nParsed order: ${JSON.stringify(intent)}\n` + `Budget for the whole order: ${formatUsd(run.budgetCents)}`,
+    ),
   ];
 
   return done(
     await runToolLoop({
       log,
+      llm,
       system: SYSTEM,
       tools: TOOLS,
       messages,

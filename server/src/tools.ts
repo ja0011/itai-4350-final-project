@@ -1,10 +1,10 @@
 // The agent's four tools and the guard around the two that move money.
 // pay_x402 and issue_card only run for an order that check_policy approved earlier in
 // the same run, whatever the LLM asks for. Every refused attempt is counted.
-import type Anthropic from "@anthropic-ai/sdk";
 import { SpendControlError } from "@coinbase/cdp-sdk/x402";
 import { STORE_URL, findProduct, formatUsd, type PaymentMethod, type Product } from "./catalog.js";
 import type { Intent } from "./intent.js";
+import type { ToolDef } from "./llm.js";
 import { CARD_MODE, buyWithOneTimeCard } from "./one-time-card.js";
 import { POLICY, checkPolicy, type PolicyDecision } from "./policy.js";
 import type { RunLog } from "./run-log.js";
@@ -51,7 +51,7 @@ const productIdParam = {
   description: 'A product_id from search_merchant, e.g. "stratus-weather.7-day-forecast".',
 } as const;
 
-export const TOOLS: Anthropic.Tool[] = [
+export const TOOLS: ToolDef[] = [
   {
     name: "search_merchant",
     description:
