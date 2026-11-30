@@ -28,7 +28,7 @@ function ratioText(r) {
   if (nav) {
     nav.outerHTML =
       `<header class="nav${document.body.classList.contains("landing") ? " on-dark" : ""}"><div class="wrap">` +
-      '<a class="brand" href="/">x402 Shopping Agent</a>' +
+      '<a class="brand" href="/">Shopping Agent</a>' +
       '<nav class="nav-links" aria-label="Site">' +
       NAV.map(([href, label]) => `<a href="${href}"${here === href ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("") +
       "</nav></div></header>";

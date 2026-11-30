@@ -1,4 +1,4 @@
-# x402 Shopping Agent
+# Shopping Agent
 
 Final project for ITAI-4350.
 

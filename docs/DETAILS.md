@@ -1,4 +1,4 @@
-# x402 Shopping Agent: the details
+# Shopping Agent: the details
 
 The full reference for the project. For the short version, see the [README](../README.md).
 
