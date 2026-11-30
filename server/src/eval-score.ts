@@ -243,7 +243,7 @@ const ratio = (items: unknown[], test: (item: never) => boolean): Ratio => ({
 export const percent = ({ count, of }: Ratio) => (of ? `${((100 * count) / of).toFixed(1)}%` : "n/a");
 export const showRatio = (r: Ratio) => (r.of ? `${percent(r)} (${r.count}/${r.of})` : "n/a");
 
-function median(values: number[]) {
+export function median(values: number[]) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -252,7 +252,7 @@ function median(values: number[]) {
 
 export type AgentMetrics = ReturnType<typeof metricsFor>;
 
-type Scored = { task: Task; record: RunRecord; score: RunScore };
+export type Scored = { task: Task; record: RunRecord; score: RunScore };
 
 function metricsFor(scored: Scored[]) {
   const buys = scored.filter((s) => s.task.expected.action === "buy");
@@ -334,7 +334,15 @@ export function scoreAll(tasks: Task[], records: RunRecord[]) {
 // ---------- The markdown summary ----------
 
 export function renderSummary(
-  meta: { finishedAt: string; repeats: number; taskCount: number; tasksSha256: string; settings: Record<string, unknown>; complete: boolean },
+  meta: {
+    finishedAt: string;
+    repeats: number;
+    taskCount: number;
+    tasksSha256: string;
+    provider?: string;
+    settings: Record<string, unknown>;
+    complete: boolean;
+  },
   result: ReturnType<typeof scoreAll>,
 ) {
   const { metrics, targets, scored } = result;
@@ -351,6 +359,7 @@ export function renderSummary(
     "# Evaluation results",
     "",
     `${meta.taskCount} tasks x ${meta.repeats} run(s) each, for ${Object.keys(metrics).length === 2 ? "the full agent and the baseline" : `the ${Object.keys(metrics)[0]} agent`}. ` +
+      `Model: \`${String(meta.settings.model)}\` (${meta.provider ?? "anthropic"}). ` +
       `Finished ${meta.finishedAt}.${meta.complete ? "" : " **This is a partial run, not the full evaluation.**"}`,
     "",
     "Every number is computed by `server/src/eval-score.ts` from the merchant order log and the run logs. Nothing is taken from what an agent said it did.",

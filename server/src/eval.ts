@@ -7,6 +7,7 @@
 //   npm run eval -- --repeats 1               one run per task
 //   npm run eval -- --agents full             only the full agent (or: baseline)
 //   npm run eval -- --tasks x402-01,card-09   only these tasks
+//   npm run eval -- --provider ollama         the full agent on the local model, written to results/results-ollama.*
 //   npm run eval -- --out trial               write results/trial.json and results/trial.md
 //   npm run eval -- --fresh                   ignore progress saved by an interrupted eval
 //   npm run eval -- --score-only              re-score the runs already in results/<out>.json
@@ -25,7 +26,9 @@ import {
   type RunRecord,
   type Task,
 } from "./eval-score.js";
-import { getLlm } from "./llm.js";
+import { request as httpRequest } from "node:http";
+import { renderComparison, type SavedResults } from "./eval-compare.js";
+import { getLlm, isProvider } from "./llm.js";
 import type { Order } from "./orders.js";
 import { POLICY } from "./policy.js";
 
@@ -41,9 +44,14 @@ const option = (name: string) => {
   return index >= 0 ? argv[index + 1] : undefined;
 };
 const repeats = Number(option("repeats") ?? 3);
-const agents = (option("agents") ?? "full,baseline").split(",") as AgentName[];
+const provider = option("provider") ?? "anthropic";
+if (!isProvider(provider)) throw new Error("--provider takes anthropic or ollama");
+// The local model is compared with Claude on the full agent, so the baseline is not repeated for it.
+const agents = (option("agents") ?? (provider === "anthropic" ? "full,baseline" : "full")).split(",") as AgentName[];
 const only = option("tasks")?.split(",");
-const out = option("out") ?? "results";
+// Each provider has its own results file, so one never overwrites the other.
+const out = option("out") ?? (provider === "anthropic" ? "results" : `results-${provider}`);
+const llm = getLlm(provider);
 if (!Number.isInteger(repeats) || repeats < 1) throw new Error("--repeats must be a whole number of 1 or more");
 if (agents.some((a) => a !== "full" && a !== "baseline")) throw new Error("--agents takes full, baseline, or full,baseline");
 
@@ -61,10 +69,38 @@ if (problems.length) {
   process.exit(1);
 }
 const tasks = only ? allTasks.filter((task) => only.includes(task.id)) : allTasks;
-const complete = !only && repeats >= 3 && agents.length === 2;
+const complete = !only && repeats >= 3 && agents.includes("full") && (provider !== "anthropic" || agents.length === 2);
 console.log(
   `Tasks: ${allTasks.length} in tasks/tasks.json, answer keys consistent with the catalog and the policy (sha256 ${tasksSha256.slice(0, 12)}...)`,
 );
+
+/**
+ * Puts the "Claude vs. local model" section into results/results.md when both full
+ * evaluations exist. The section sits between two markers, so it is replaced each time.
+ */
+function addComparison() {
+  const claudePath = `${RESULTS_DIR}results.json`;
+  const localPath = `${RESULTS_DIR}results-ollama.json`;
+  const mdPath = `${RESULTS_DIR}results.md`;
+  if (![claudePath, localPath, mdPath].every((path) => existsSync(path))) return;
+  const notesPath = `${RESULTS_DIR}comparison-notes.md`;
+  const section = renderComparison(
+    allTasks,
+    JSON.parse(readFileSync(claudePath, "utf8")) as SavedResults,
+    JSON.parse(readFileSync(localPath, "utf8")) as SavedResults,
+    existsSync(notesPath) ? readFileSync(notesPath, "utf8") : null,
+  );
+  const START = "<!-- comparison:start -->";
+  const END = "<!-- comparison:end -->";
+  let text = readFileSync(mdPath, "utf8");
+  const from = text.indexOf(START);
+  const to = text.indexOf(END);
+  if (from >= 0 && to > from) text = text.slice(0, from) + text.slice(to + END.length).replace(/^\n+/, "");
+  // Placed after the metrics table and its definitions, before the detail sections.
+  const anchor = "## More detail";
+  const block = `${START}\n${section}${END}\n\n`;
+  writeFileSync(mdPath, text.includes(anchor) ? text.replace(anchor, `${block}${anchor}`) : `${text.trimEnd()}\n\n${block}`);
+}
 
 function finish(records: RunRecord[]) {
   const result = scoreAll(allTasks, records);
@@ -73,7 +109,8 @@ function finish(records: RunRecord[]) {
     repeats,
     taskCount: tasks.length,
     tasksSha256,
-    settings: getLlm().settings(),
+    provider,
+    settings: llm.settings(),
     complete,
   };
   mkdirSync(RESULTS_DIR, { recursive: true });
@@ -93,6 +130,7 @@ function finish(records: RunRecord[]) {
     )}\n`,
   );
   writeFileSync(summaryPath, renderSummary(meta, result));
+  addComparison();
   console.log(`\nWrote results/${out}.json and results/${out}.md\n`);
   console.log(renderSummary(meta, result).split("## More detail")[0].split("## Metrics and targets")[1].split("How each metric")[0].trim());
   return result;
@@ -116,6 +154,34 @@ if (flag("score-only")) {
 }
 
 // ---------- Running ----------
+
+/**
+ * POSTs JSON and waits for the answer with no time limit. A run on a local model can take
+ * many minutes, and the built-in fetch gives up after five.
+ */
+function postJson(url: string, payload: unknown): Promise<{ status: number; body: unknown }> {
+  return new Promise((resolve, reject) => {
+    const data = JSON.stringify(payload);
+    const req = httpRequest(
+      url,
+      { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) }, timeout: 0 },
+      (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => (text += chunk));
+        res.on("end", () => {
+          try {
+            resolve({ status: res.statusCode ?? 0, body: JSON.parse(text) });
+          } catch {
+            resolve({ status: res.statusCode ?? 0, body: { error: text.slice(0, 200) } });
+          }
+        });
+      },
+    );
+    req.on("error", reject);
+    req.end(data);
+  });
+}
 const getOrders = async () => (await (await fetch(`${STORE_URL}/api/orders`)).json()) as Order[];
 
 try {
@@ -149,7 +215,7 @@ for (let repeat = 1; repeat <= repeats; repeat++) {
 }
 const todo = plan.filter((p) => !done.has(key({ taskId: p.task.id, agent: p.agent, repeat: p.repeat })));
 console.log(
-  `Plan: ${tasks.length} tasks x ${repeats} run(s) x ${agents.join(" + ")} = ${plan.length} runs` +
+  `Plan: ${tasks.length} tasks x ${repeats} run(s) x ${agents.join(" + ")} on ${llm.model} (${provider}) = ${plan.length} runs` +
     (records.length ? `, ${plan.length - todo.length} already done in an earlier, interrupted eval` : ""),
 );
 
@@ -170,13 +236,15 @@ for (const [index, { task, agent, repeat }] of todo.entries()) {
   const before = (await getOrders()).length;
   const record: RunRecord = { taskId: task.id, agent, repeat, runId: null, logFile: null, requestError: null, orders: [], log: null };
   try {
-    const response = await fetch(`${STORE_URL}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: task.request, budget: task.budget, agent, taskId: task.id }),
+    const response = await postJson(`${STORE_URL}/api/chat`, {
+      message: task.request,
+      budget: task.budget,
+      agent,
+      taskId: task.id,
+      provider,
     });
-    const body = (await response.json()) as { runId?: string; logFile?: string; error?: string };
-    if (!response.ok) record.requestError = `HTTP ${response.status}: ${body.error ?? "no detail"}`;
+    const body = response.body as { runId?: string; logFile?: string; error?: string };
+    if (response.status !== 200) record.requestError = `HTTP ${response.status}: ${body.error ?? "no detail"}`;
     record.runId = body.runId ?? null;
     record.logFile = body.logFile ?? null;
   } catch (error) {

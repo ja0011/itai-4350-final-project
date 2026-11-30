@@ -38,7 +38,7 @@ export const INTENT_EFFORT = "low" as const;
 // eval runs every task 3 times.
 
 /** The local model. Must support tool calling. */
-export const OLLAMA_MODEL = (process.env.OLLAMA_MODEL ?? "qwen3:4b").trim();
+export const OLLAMA_MODEL = (process.env.OLLAMA_MODEL ?? "qwen2.5:3b").trim();
 export const OLLAMA_BASE_URL = (process.env.OLLAMA_BASE_URL ?? "http://localhost:11434").replace(/\/$/, "");
 /** The local model does accept a temperature, so it is pinned to 0. */
 const OLLAMA_TEMPERATURE = 0;
