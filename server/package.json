@@ -8,6 +8,7 @@
     "store:eval": "ONE_TIME_CARD_MODE=pool tsx src/store.ts",
     "site:build": "tsx src/site-build.ts",
     "site:publish": "tsx src/site-build.ts && cd ../public-site && vercel deploy --prod --yes",
+    "site:publish:quick": "tsx src/site-build.ts --keep-runs && cd ../public-site && vercel deploy --prod --yes",
     "agent": "tsx src/agent-test.ts",
     "baseline": "tsx src/agent-test.ts --baseline",
     "eval": "tsx src/eval.ts",

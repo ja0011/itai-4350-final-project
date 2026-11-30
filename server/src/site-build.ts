@@ -1,6 +1,6 @@
 // builds a copy of the website that works with no server
 // the examples on the try it page play back real recorded runs
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { STORE_URL } from "./catalog.js";
 
@@ -39,6 +39,10 @@ async function record(example: Example) {
   });
 }
 
+const runsPath = `${OUT}data/runs.json`;
+const keepRuns = process.argv.includes("--keep-runs") && existsSync(runsPath);
+const savedRuns = keepRuns ? readFileSync(runsPath, "utf8") : null;
+
 mkdirSync(OUT, { recursive: true });
 for (const old of readdirSync(OUT)) {
   if (!old.startsWith(".")) rmSync(`${OUT}${old}`, { recursive: true, force: true });
@@ -63,13 +67,13 @@ writeFileSync(`${OUT}site/site.js`, script.replace("const STATIC_SITE = false;",
 
 const examples = JSON.parse(readFileSync(`${SITE}examples.json`, "utf8")) as Example[];
 const runs = [];
-for (const example of examples) {
+for (const example of keepRuns ? [] : examples) {
   const events = await record(example);
   const end = events.at(-1) as { outcome?: string } | undefined;
   console.log(`recorded  ${example.request}  ${example.agent} ${example.provider}  ${events.length} steps  ${end?.outcome}`);
   runs.push({ ...example, events });
 }
-writeFileSync(`${OUT}data/runs.json`, JSON.stringify(runs));
+writeFileSync(runsPath, savedRuns ?? JSON.stringify(runs));
 
 for (const name of ["results", "merchants", "config"]) {
   writeFileSync(`${OUT}data/${name}.json`, JSON.stringify(await get(`/api/demo/${name}`)));
