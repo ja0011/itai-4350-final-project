@@ -39,7 +39,10 @@ async function record(example: Example) {
   });
 }
 
-rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+for (const old of readdirSync(OUT)) {
+  if (!old.startsWith(".")) rmSync(`${OUT}${old}`, { recursive: true, force: true });
+}
 mkdirSync(`${OUT}site`, { recursive: true });
 mkdirSync(`${OUT}data`, { recursive: true });
 
