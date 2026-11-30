@@ -53,7 +53,6 @@
           </div>
         </div>
         <div class="field"><button class="btn primary" id="go" type="submit" style="width:100%">Run</button></div>
-        <p class="note" id="walletNote"></p>
       </form>
 
       <div>
@@ -236,30 +235,17 @@ async function run() {
   running = false;
   $("go").disabled = false;
   $("go").textContent = "Run";
-  loadWallet();
 }
 $("form").onsubmit = (event) => {
   event.preventDefault();
   run();
 };
 
-async function loadWallet() {
-  try {
-    const wallet = await getJson("/api/wallet");
-    const l = config.limits;
-    $("walletNote").textContent =
-      `Wallet: ${wallet.balance || "unavailable"} in test USDC. Spending caps: ${l.perPayment.x402} per x402 payment, ${l.perPayment.card} per card payment, ${l.perSession} per request.`;
-  } catch {
-    $("walletNote").textContent = "";
-  }
-}
-
 (async () => {
   config = await getJson("/api/demo/config");
   $("provider").querySelector('[data-v="ollama"]').textContent = "Local model";
   pick("agent", "full");
   pick("provider", config.defaultProvider);
-  loadWallet();
 })();
 </script>
 </body>
