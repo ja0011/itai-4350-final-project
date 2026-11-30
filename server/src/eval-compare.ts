@@ -6,7 +6,6 @@ const PRICE_PER_MTOK: Record<string, { input: number; output: number }> = {
 };
 
 export type SavedResults = {
-  finishedAt: string;
   repeats: number;
   provider?: string;
   settings: Record<string, unknown>;

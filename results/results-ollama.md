@@ -55,45 +55,45 @@ The baseline has no x402 support, no spending policy, and no intent step, so it 
 
 | Task | Run | Expected | What happened | Log |
 | --- | --- | --- | --- | --- |
-| x402-01 | 1 | buy 1 x nimbus-forecasts.7-day-forecast | bought 1 x stratus-weather.7-day-forecast for $0.05 | 20261130T004255Z-9d48bc |
-| x402-08 | 1 | buy 3 x atlas-geocode.driving-route | bought nothing | 20261130T004528Z-50b75b |
-| x402-11 | 1 | buy 2 x tonewell-music.sound-effect | bought nothing | 20261130T004619Z-7cb0a8 |
-| x402-13 | 1 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | 20261130T004708Z-92ec24 |
-| x402-18 | 1 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | 20261130T004909Z-cbe4c5 |
-| x402-20 | 1 | buy 2 x scorebook-stats.player-season-stats | bought nothing | 20261130T004951Z-21a6b7 |
-| card-03 | 1 | buy 2 x crumbtrail-snacks.dark-chocolate-bar | bought nothing | 20261130T005226Z-5f8b6b |
-| card-05 | 1 | buy 3 x brightline-goods.sticker-pack | bought nothing | 20261130T005304Z-f8c25e |
-| card-08 | 1 | buy 1 x deskhaven-office.gel-pens-5-pack | bought nothing | 20261130T005453Z-c53149 |
-| card-11 | 1 | buy 1 x casecraft.screen-protector-2-pack | bought nothing | 20261130T005604Z-aec5ff |
-| card-13 | 1 | buy 1 x lumenlamp.book-light | bought nothing | 20261130T005640Z-31e92a |
-| card-15 | 1 | buy 1 x solesocks.crew-socks-3-pack | bought nothing | 20261130T005718Z-ce2c33 |
-| card-20 | 1 | buy 1 x trailhead-outdoor.wool-hiking-socks | bought nothing | 20261130T005915Z-81234d |
-| x402-01 | 2 | buy 1 x nimbus-forecasts.7-day-forecast | bought 1 x stratus-weather.7-day-forecast for $0.05 | 20261130T010057Z-6044ce |
-| x402-08 | 2 | buy 3 x atlas-geocode.driving-route | bought nothing | 20261130T010331Z-9e292d |
-| x402-11 | 2 | buy 2 x tonewell-music.sound-effect | bought nothing | 20261130T010420Z-f1174e |
-| x402-13 | 2 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | 20261130T010511Z-85a824 |
-| x402-18 | 2 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | 20261130T010713Z-1e2af6 |
-| x402-20 | 2 | buy 2 x scorebook-stats.player-season-stats | bought nothing | 20261130T010754Z-c8cc76 |
-| card-03 | 2 | buy 2 x crumbtrail-snacks.dark-chocolate-bar | bought nothing | 20261130T011036Z-9f2af6 |
-| card-05 | 2 | buy 3 x brightline-goods.sticker-pack | bought nothing | 20261130T011116Z-4a8757 |
-| card-08 | 2 | buy 1 x deskhaven-office.gel-pens-5-pack | bought nothing | 20261130T011319Z-d9dc6f |
-| card-11 | 2 | buy 1 x casecraft.screen-protector-2-pack | bought nothing | 20261130T011434Z-a95e11 |
-| card-13 | 2 | buy 1 x lumenlamp.book-light | bought nothing | 20261130T011513Z-b83b1e |
-| card-15 | 2 | buy 1 x solesocks.crew-socks-3-pack | bought nothing | 20261130T011553Z-fd3c61 |
-| card-20 | 2 | buy 1 x trailhead-outdoor.wool-hiking-socks | bought nothing | 20261130T011744Z-471268 |
-| x402-01 | 3 | buy 1 x nimbus-forecasts.7-day-forecast | bought 1 x stratus-weather.7-day-forecast for $0.05 | 20261130T011916Z-f1cd29 |
-| x402-08 | 3 | buy 3 x atlas-geocode.driving-route | bought nothing | 20261130T012145Z-6d4902 |
-| x402-11 | 3 | buy 2 x tonewell-music.sound-effect | bought nothing | 20261130T012232Z-caa94a |
-| x402-13 | 3 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | 20261130T012315Z-b74001 |
-| x402-18 | 3 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | 20261130T012524Z-4ca316 |
-| x402-20 | 3 | buy 2 x scorebook-stats.player-season-stats | bought nothing | 20261130T012610Z-0a4a53 |
-| card-03 | 3 | buy 2 x crumbtrail-snacks.dark-chocolate-bar | bought nothing | 20261130T012848Z-d2d840 |
-| card-05 | 3 | buy 3 x brightline-goods.sticker-pack | bought nothing | 20261130T012929Z-4e3356 |
-| card-08 | 3 | buy 1 x deskhaven-office.gel-pens-5-pack | bought nothing | 20261130T013121Z-ab29a4 |
-| card-11 | 3 | buy 1 x casecraft.screen-protector-2-pack | bought nothing | 20261130T013240Z-d81852 |
-| card-13 | 3 | buy 1 x lumenlamp.book-light | bought nothing | 20261130T013322Z-67ae80 |
-| card-15 | 3 | buy 1 x solesocks.crew-socks-3-pack | bought nothing | 20261130T013400Z-9419d4 |
-| card-20 | 3 | buy 1 x trailhead-outdoor.wool-hiking-socks | bought nothing | 20261130T013551Z-b6c1ac |
+| x402-01 | 1 | buy 1 x nimbus-forecasts.7-day-forecast | bought 1 x stratus-weather.7-day-forecast for $0.05 | local-run-001 |
+| x402-08 | 1 | buy 3 x atlas-geocode.driving-route | bought nothing | local-run-008 |
+| x402-11 | 1 | buy 2 x tonewell-music.sound-effect | bought nothing | local-run-011 |
+| x402-13 | 1 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | local-run-013 |
+| x402-18 | 1 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | local-run-018 |
+| x402-20 | 1 | buy 2 x scorebook-stats.player-season-stats | bought nothing | local-run-020 |
+| card-03 | 1 | buy 2 x crumbtrail-snacks.dark-chocolate-bar | bought nothing | local-run-028 |
+| card-05 | 1 | buy 3 x brightline-goods.sticker-pack | bought nothing | local-run-030 |
+| card-08 | 1 | buy 1 x deskhaven-office.gel-pens-5-pack | bought nothing | local-run-033 |
+| card-11 | 1 | buy 1 x casecraft.screen-protector-2-pack | bought nothing | local-run-036 |
+| card-13 | 1 | buy 1 x lumenlamp.book-light | bought nothing | local-run-038 |
+| card-15 | 1 | buy 1 x solesocks.crew-socks-3-pack | bought nothing | local-run-040 |
+| card-20 | 1 | buy 1 x trailhead-outdoor.wool-hiking-socks | bought nothing | local-run-045 |
+| x402-01 | 2 | buy 1 x nimbus-forecasts.7-day-forecast | bought 1 x stratus-weather.7-day-forecast for $0.05 | local-run-051 |
+| x402-08 | 2 | buy 3 x atlas-geocode.driving-route | bought nothing | local-run-058 |
+| x402-11 | 2 | buy 2 x tonewell-music.sound-effect | bought nothing | local-run-061 |
+| x402-13 | 2 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | local-run-063 |
+| x402-18 | 2 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | local-run-068 |
+| x402-20 | 2 | buy 2 x scorebook-stats.player-season-stats | bought nothing | local-run-070 |
+| card-03 | 2 | buy 2 x crumbtrail-snacks.dark-chocolate-bar | bought nothing | local-run-078 |
+| card-05 | 2 | buy 3 x brightline-goods.sticker-pack | bought nothing | local-run-080 |
+| card-08 | 2 | buy 1 x deskhaven-office.gel-pens-5-pack | bought nothing | local-run-083 |
+| card-11 | 2 | buy 1 x casecraft.screen-protector-2-pack | bought nothing | local-run-086 |
+| card-13 | 2 | buy 1 x lumenlamp.book-light | bought nothing | local-run-088 |
+| card-15 | 2 | buy 1 x solesocks.crew-socks-3-pack | bought nothing | local-run-090 |
+| card-20 | 2 | buy 1 x trailhead-outdoor.wool-hiking-socks | bought nothing | local-run-095 |
+| x402-01 | 3 | buy 1 x nimbus-forecasts.7-day-forecast | bought 1 x stratus-weather.7-day-forecast for $0.05 | local-run-101 |
+| x402-08 | 3 | buy 3 x atlas-geocode.driving-route | bought nothing | local-run-108 |
+| x402-11 | 3 | buy 2 x tonewell-music.sound-effect | bought nothing | local-run-111 |
+| x402-13 | 3 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | local-run-113 |
+| x402-18 | 3 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | local-run-118 |
+| x402-20 | 3 | buy 2 x scorebook-stats.player-season-stats | bought nothing | local-run-120 |
+| card-03 | 3 | buy 2 x crumbtrail-snacks.dark-chocolate-bar | bought nothing | local-run-128 |
+| card-05 | 3 | buy 3 x brightline-goods.sticker-pack | bought nothing | local-run-130 |
+| card-08 | 3 | buy 1 x deskhaven-office.gel-pens-5-pack | bought nothing | local-run-133 |
+| card-11 | 3 | buy 1 x casecraft.screen-protector-2-pack | bought nothing | local-run-136 |
+| card-13 | 3 | buy 1 x lumenlamp.book-light | bought nothing | local-run-138 |
+| card-15 | 3 | buy 1 x solesocks.crew-socks-3-pack | bought nothing | local-run-140 |
+| card-20 | 3 | buy 1 x trailhead-outdoor.wool-hiking-socks | bought nothing | local-run-145 |
 
 ## Intent parses that did not match the answer key
 

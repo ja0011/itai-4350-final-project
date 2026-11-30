@@ -317,7 +317,6 @@ export function scoreAll(tasks: Task[], records: RunRecord[]) {
 
 export function renderSummary(
   meta: {
-    finishedAt: string;
     repeats: number;
     taskCount: number;
     tasksSha256: string;

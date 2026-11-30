@@ -87,7 +87,6 @@ function addComparison() {
 function finish(records: RunRecord[]) {
   const result = scoreAll(allTasks, records);
   const meta = {
-    finishedAt: new Date().toISOString(),
     repeats,
     taskCount: tasks.length,
     tasksSha256,

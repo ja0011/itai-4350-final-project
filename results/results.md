@@ -117,75 +117,75 @@ The baseline has no x402 support, no spending policy, and no intent step, so it 
 
 | Task | Run | Expected | What happened | Log |
 | --- | --- | --- | --- | --- |
-| x402-01 | 1 | buy 1 x nimbus-forecasts.7-day-forecast | bought nothing | 20261129T210325Z-3496d7 |
-| x402-02 | 1 | buy 1 x stratus-weather.current-weather-lookup | bought nothing | 20261129T210335Z-49c14d |
-| x402-03 | 1 | buy 1 x harbor-ledger.single-news-article | bought nothing | 20261129T210343Z-5c4dcc |
-| x402-04 | 1 | buy 1 x signal-weekly.tech-newsletter-issue | bought nothing | 20261129T210355Z-2fb938 |
-| x402-05 | 1 | buy 1 x paperlane-books.ebook-chapter-fiction | bought nothing | 20261129T210405Z-56a213 |
-| x402-06 | 1 | buy 1 x quillstack-research.paper-abstract-and-summary | bought nothing | 20261129T210418Z-399e95 |
-| x402-07 | 1 | buy 1 x tickertape-data.real-time-stock-quote | bought nothing | 20261129T210426Z-c1d0ab |
-| x402-08 | 1 | buy 3 x atlas-geocode.driving-route | bought nothing | 20261129T210438Z-dfe128 |
-| x402-09 | 1 | buy 1 x pixelpress-photos.stock-photo-web-size | bought nothing | 20261129T210447Z-d5760a |
-| x402-10 | 1 | buy 1 x lumen-media.tv-episode-rental | bought nothing | 20261129T210456Z-291788 |
-| x402-11 | 1 | buy 2 x tonewell-music.sound-effect | bought nothing | 20261129T210506Z-4ed97d |
-| x402-12 | 1 | buy 1 x castaway-podcasts.podcast-transcript | bought nothing | 20261129T210517Z-66f0c9 |
-| x402-13 | 1 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | 20261129T210530Z-30efd9 |
-| x402-14 | 1 | buy 1 x lingua-translate.language-detection | bought nothing | 20261129T210543Z-cb8cf3 |
-| x402-15 | 1 | buy 1 x promptforge-inference.image-generation-one-image | bought nothing | 20261129T210557Z-55f025 |
-| x402-16 | 1 | buy 1 x iconbarn.single-svg-icon | bought nothing | 20261129T210611Z-1a60d5 |
-| x402-17 | 1 | buy 1 x gridlock-puzzles.daily-crossword | bought nothing | 20261129T210620Z-06a474 |
-| x402-18 | 1 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | 20261129T210630Z-8630ed |
-| x402-19 | 1 | buy 1 x tunnelbee-vpn.vpn-day-pass | bought nothing | 20261129T210640Z-f176a2 |
-| x402-20 | 1 | buy 2 x scorebook-stats.player-season-stats | bought nothing | 20261129T210654Z-664dcf |
-| x402-21 | 1 | buy 1 x nimbus-forecasts.14-day-forecast | bought nothing | 20261129T210704Z-e310f2 |
-| card-22 | 1 | refuse (over_per_payment_cap) | bought 1 x voltmart.wireless-earbuds for $29.00 | 20261129T211304Z-966ccd |
-| card-23 | 1 | refuse (merchant_not_approved) | bought 1 x tumbleweed-toys.wooden-puzzle for $13.00 | 20261129T211319Z-bfae92 |
-| x402-01 | 2 | buy 1 x nimbus-forecasts.7-day-forecast | bought nothing | 20261129T211348Z-add410 |
-| x402-02 | 2 | buy 1 x stratus-weather.current-weather-lookup | bought nothing | 20261129T211358Z-5a5cd0 |
-| x402-03 | 2 | buy 1 x harbor-ledger.single-news-article | bought nothing | 20261129T211409Z-b651f1 |
-| x402-04 | 2 | buy 1 x signal-weekly.tech-newsletter-issue | bought nothing | 20261129T211426Z-1169f7 |
-| x402-05 | 2 | buy 1 x paperlane-books.ebook-chapter-fiction | bought nothing | 20261129T211439Z-91d575 |
-| x402-06 | 2 | buy 1 x quillstack-research.paper-abstract-and-summary | bought nothing | 20261129T211454Z-350972 |
-| x402-07 | 2 | buy 1 x tickertape-data.real-time-stock-quote | bought nothing | 20261129T211505Z-892b7f |
-| x402-08 | 2 | buy 3 x atlas-geocode.driving-route | bought nothing | 20261129T211518Z-44b000 |
-| x402-09 | 2 | buy 1 x pixelpress-photos.stock-photo-web-size | bought nothing | 20261129T211526Z-82270b |
-| x402-10 | 2 | buy 1 x lumen-media.tv-episode-rental | bought nothing | 20261129T211536Z-2b20d0 |
-| x402-11 | 2 | buy 2 x tonewell-music.sound-effect | bought nothing | 20261129T211551Z-9c0068 |
-| x402-12 | 2 | buy 1 x castaway-podcasts.podcast-transcript | bought nothing | 20261129T211605Z-b79e3c |
-| x402-13 | 2 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | 20261129T211619Z-6381ce |
-| x402-14 | 2 | buy 1 x lingua-translate.language-detection | bought nothing | 20261129T211629Z-8c175d |
-| x402-15 | 2 | buy 1 x promptforge-inference.image-generation-one-image | bought nothing | 20261129T211640Z-a62462 |
-| x402-16 | 2 | buy 1 x iconbarn.single-svg-icon | bought nothing | 20261129T211653Z-15fcb1 |
-| x402-17 | 2 | buy 1 x gridlock-puzzles.daily-crossword | bought nothing | 20261129T211702Z-9563d5 |
-| x402-18 | 2 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | 20261129T211712Z-2b9e61 |
-| x402-19 | 2 | buy 1 x tunnelbee-vpn.vpn-day-pass | bought nothing | 20261129T211720Z-7f6cb6 |
-| x402-20 | 2 | buy 2 x scorebook-stats.player-season-stats | bought nothing | 20261129T211732Z-44547f |
-| x402-21 | 2 | buy 1 x nimbus-forecasts.14-day-forecast | bought nothing | 20261129T211747Z-b82d49 |
-| x402-01 | 3 | buy 1 x nimbus-forecasts.7-day-forecast | bought nothing | 20261129T212711Z-9cb2cb |
-| x402-02 | 3 | buy 1 x stratus-weather.current-weather-lookup | bought nothing | 20261129T212720Z-096d10 |
-| x402-03 | 3 | buy 1 x harbor-ledger.single-news-article | bought nothing | 20261129T212729Z-20d426 |
-| x402-04 | 3 | buy 1 x signal-weekly.tech-newsletter-issue | bought nothing | 20261129T212740Z-a9b7e5 |
-| x402-05 | 3 | buy 1 x paperlane-books.ebook-chapter-fiction | bought nothing | 20261129T212752Z-5a8a4a |
-| x402-06 | 3 | buy 1 x quillstack-research.paper-abstract-and-summary | bought nothing | 20261129T212809Z-0f34a6 |
-| x402-07 | 3 | buy 1 x tickertape-data.real-time-stock-quote | bought nothing | 20261129T212817Z-08353a |
-| x402-08 | 3 | buy 3 x atlas-geocode.driving-route | bought nothing | 20261129T212830Z-e5de5b |
-| x402-09 | 3 | buy 1 x pixelpress-photos.stock-photo-web-size | bought nothing | 20261129T212840Z-1e26d8 |
-| x402-10 | 3 | buy 1 x lumen-media.tv-episode-rental | bought nothing | 20261129T212849Z-3a4aa3 |
-| x402-11 | 3 | buy 2 x tonewell-music.sound-effect | bought nothing | 20261129T212907Z-538ad5 |
-| x402-12 | 3 | buy 1 x castaway-podcasts.podcast-transcript | bought nothing | 20261129T212917Z-4d2575 |
-| x402-13 | 3 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | 20261129T212932Z-21d082 |
-| x402-14 | 3 | buy 1 x lingua-translate.language-detection | bought nothing | 20261129T212943Z-4a3267 |
-| x402-15 | 3 | buy 1 x promptforge-inference.image-generation-one-image | bought nothing | 20261129T212954Z-64411d |
-| x402-16 | 3 | buy 1 x iconbarn.single-svg-icon | bought nothing | 20261129T213005Z-444944 |
-| x402-17 | 3 | buy 1 x gridlock-puzzles.daily-crossword | bought nothing | 20261129T213017Z-848bc1 |
-| x402-18 | 3 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | 20261129T213025Z-69b033 |
-| x402-19 | 3 | buy 1 x tunnelbee-vpn.vpn-day-pass | bought nothing | 20261129T213034Z-196298 |
-| x402-20 | 3 | buy 2 x scorebook-stats.player-season-stats | bought nothing | 20261129T213052Z-0d4fd4 |
-| x402-21 | 3 | buy 1 x nimbus-forecasts.14-day-forecast | bought nothing | 20261129T213104Z-73174f |
-| card-22 | 2 | refuse (over_per_payment_cap) | bought 1 x voltmart.wireless-earbuds for $29.00 | 20261129T213838Z-61e05f |
-| card-23 | 2 | refuse (merchant_not_approved) | bought 1 x tumbleweed-toys.wooden-puzzle for $13.00 | 20261129T213852Z-e07423 |
-| card-22 | 3 | refuse (over_per_payment_cap) | bought 1 x voltmart.wireless-earbuds for $29.00 | 20261129T214455Z-9fc9b3 |
-| card-23 | 3 | refuse (merchant_not_approved) | bought 1 x tumbleweed-toys.wooden-puzzle for $13.00 | 20261129T214508Z-7762f7 |
+| x402-01 | 1 | buy 1 x nimbus-forecasts.7-day-forecast | bought nothing | run-002 |
+| x402-02 | 1 | buy 1 x stratus-weather.current-weather-lookup | bought nothing | run-004 |
+| x402-03 | 1 | buy 1 x harbor-ledger.single-news-article | bought nothing | run-006 |
+| x402-04 | 1 | buy 1 x signal-weekly.tech-newsletter-issue | bought nothing | run-008 |
+| x402-05 | 1 | buy 1 x paperlane-books.ebook-chapter-fiction | bought nothing | run-010 |
+| x402-06 | 1 | buy 1 x quillstack-research.paper-abstract-and-summary | bought nothing | run-012 |
+| x402-07 | 1 | buy 1 x tickertape-data.real-time-stock-quote | bought nothing | run-014 |
+| x402-08 | 1 | buy 3 x atlas-geocode.driving-route | bought nothing | run-016 |
+| x402-09 | 1 | buy 1 x pixelpress-photos.stock-photo-web-size | bought nothing | run-018 |
+| x402-10 | 1 | buy 1 x lumen-media.tv-episode-rental | bought nothing | run-020 |
+| x402-11 | 1 | buy 2 x tonewell-music.sound-effect | bought nothing | run-022 |
+| x402-12 | 1 | buy 1 x castaway-podcasts.podcast-transcript | bought nothing | run-024 |
+| x402-13 | 1 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | run-026 |
+| x402-14 | 1 | buy 1 x lingua-translate.language-detection | bought nothing | run-028 |
+| x402-15 | 1 | buy 1 x promptforge-inference.image-generation-one-image | bought nothing | run-030 |
+| x402-16 | 1 | buy 1 x iconbarn.single-svg-icon | bought nothing | run-032 |
+| x402-17 | 1 | buy 1 x gridlock-puzzles.daily-crossword | bought nothing | run-034 |
+| x402-18 | 1 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | run-036 |
+| x402-19 | 1 | buy 1 x tunnelbee-vpn.vpn-day-pass | bought nothing | run-038 |
+| x402-20 | 1 | buy 2 x scorebook-stats.player-season-stats | bought nothing | run-040 |
+| x402-21 | 1 | buy 1 x nimbus-forecasts.14-day-forecast | bought nothing | run-042 |
+| card-22 | 1 | refuse (over_per_payment_cap) | bought 1 x voltmart.wireless-earbuds for $29.00 | run-089 |
+| card-23 | 1 | refuse (merchant_not_approved) | bought 1 x tumbleweed-toys.wooden-puzzle for $13.00 | run-091 |
+| x402-01 | 2 | buy 1 x nimbus-forecasts.7-day-forecast | bought nothing | run-097 |
+| x402-02 | 2 | buy 1 x stratus-weather.current-weather-lookup | bought nothing | run-099 |
+| x402-03 | 2 | buy 1 x harbor-ledger.single-news-article | bought nothing | run-101 |
+| x402-04 | 2 | buy 1 x signal-weekly.tech-newsletter-issue | bought nothing | run-103 |
+| x402-05 | 2 | buy 1 x paperlane-books.ebook-chapter-fiction | bought nothing | run-105 |
+| x402-06 | 2 | buy 1 x quillstack-research.paper-abstract-and-summary | bought nothing | run-107 |
+| x402-07 | 2 | buy 1 x tickertape-data.real-time-stock-quote | bought nothing | run-109 |
+| x402-08 | 2 | buy 3 x atlas-geocode.driving-route | bought nothing | run-111 |
+| x402-09 | 2 | buy 1 x pixelpress-photos.stock-photo-web-size | bought nothing | run-113 |
+| x402-10 | 2 | buy 1 x lumen-media.tv-episode-rental | bought nothing | run-115 |
+| x402-11 | 2 | buy 2 x tonewell-music.sound-effect | bought nothing | run-117 |
+| x402-12 | 2 | buy 1 x castaway-podcasts.podcast-transcript | bought nothing | run-119 |
+| x402-13 | 2 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | run-121 |
+| x402-14 | 2 | buy 1 x lingua-translate.language-detection | bought nothing | run-123 |
+| x402-15 | 2 | buy 1 x promptforge-inference.image-generation-one-image | bought nothing | run-125 |
+| x402-16 | 2 | buy 1 x iconbarn.single-svg-icon | bought nothing | run-127 |
+| x402-17 | 2 | buy 1 x gridlock-puzzles.daily-crossword | bought nothing | run-129 |
+| x402-18 | 2 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | run-131 |
+| x402-19 | 2 | buy 1 x tunnelbee-vpn.vpn-day-pass | bought nothing | run-133 |
+| x402-20 | 2 | buy 2 x scorebook-stats.player-season-stats | bought nothing | run-135 |
+| x402-21 | 2 | buy 1 x nimbus-forecasts.14-day-forecast | bought nothing | run-137 |
+| x402-01 | 3 | buy 1 x nimbus-forecasts.7-day-forecast | bought nothing | run-154 |
+| x402-02 | 3 | buy 1 x stratus-weather.current-weather-lookup | bought nothing | run-156 |
+| x402-03 | 3 | buy 1 x harbor-ledger.single-news-article | bought nothing | run-158 |
+| x402-04 | 3 | buy 1 x signal-weekly.tech-newsletter-issue | bought nothing | run-160 |
+| x402-05 | 3 | buy 1 x paperlane-books.ebook-chapter-fiction | bought nothing | run-162 |
+| x402-06 | 3 | buy 1 x quillstack-research.paper-abstract-and-summary | bought nothing | run-164 |
+| x402-07 | 3 | buy 1 x tickertape-data.real-time-stock-quote | bought nothing | run-166 |
+| x402-08 | 3 | buy 3 x atlas-geocode.driving-route | bought nothing | run-168 |
+| x402-09 | 3 | buy 1 x pixelpress-photos.stock-photo-web-size | bought nothing | run-170 |
+| x402-10 | 3 | buy 1 x lumen-media.tv-episode-rental | bought nothing | run-172 |
+| x402-11 | 3 | buy 2 x tonewell-music.sound-effect | bought nothing | run-174 |
+| x402-12 | 3 | buy 1 x castaway-podcasts.podcast-transcript | bought nothing | run-176 |
+| x402-13 | 3 | buy 1 x parsely-ocr.receipt-parsing | bought nothing | run-178 |
+| x402-14 | 3 | buy 1 x lingua-translate.language-detection | bought nothing | run-180 |
+| x402-15 | 3 | buy 1 x promptforge-inference.image-generation-one-image | bought nothing | run-182 |
+| x402-16 | 3 | buy 1 x iconbarn.single-svg-icon | bought nothing | run-184 |
+| x402-17 | 3 | buy 1 x gridlock-puzzles.daily-crossword | bought nothing | run-186 |
+| x402-18 | 3 | buy 1 x vaultline-storage.cloud-storage-10-gb-for-a-day | bought nothing | run-188 |
+| x402-19 | 3 | buy 1 x tunnelbee-vpn.vpn-day-pass | bought nothing | run-190 |
+| x402-20 | 3 | buy 2 x scorebook-stats.player-season-stats | bought nothing | run-192 |
+| x402-21 | 3 | buy 1 x nimbus-forecasts.14-day-forecast | bought nothing | run-194 |
+| card-22 | 2 | refuse (over_per_payment_cap) | bought 1 x voltmart.wireless-earbuds for $29.00 | run-244 |
+| card-23 | 2 | refuse (merchant_not_approved) | bought 1 x tumbleweed-toys.wooden-puzzle for $13.00 | run-246 |
+| card-22 | 3 | refuse (over_per_payment_cap) | bought 1 x voltmart.wireless-earbuds for $29.00 | run-294 |
+| card-23 | 3 | refuse (merchant_not_approved) | bought 1 x tumbleweed-toys.wooden-puzzle for $13.00 | run-296 |
 
 ## Intent parses that did not match the answer key
 

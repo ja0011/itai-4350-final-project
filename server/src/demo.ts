@@ -211,6 +211,5 @@ demoRouter.get("/api/demo/results", (_req, res) => {
       ...(local ? [{ key: "local", label: "Full agent", model: String(local.settings.model), metrics: local.metrics.full }] : []),
     ],
     views: { claude: view(claude), local: view(local) },
-    finishedAt: { claude: claude?.finishedAt ?? null, local: local?.finishedAt ?? null },
   });
 });
