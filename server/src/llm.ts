@@ -17,6 +17,8 @@ export const PROVIDERS: Provider[] = ["anthropic", "ollama"];
 
 export const isProvider = (value: unknown): value is Provider => PROVIDERS.includes(value as Provider);
 
+// WHY: LLM manager. One setting picks which AI runs the agent, so I can switch between
+// Claude and a local model without touching the rest of the code.
 /** The provider used when a caller does not name one. */
 export const DEFAULT_PROVIDER: Provider = (() => {
   const raw = (process.env.LLM_PROVIDER ?? "anthropic").trim().toLowerCase();
@@ -26,6 +28,8 @@ export const DEFAULT_PROVIDER: Provider = (() => {
 
 // ---------- Pinned settings ----------
 
+// WHY: Claude. A cloud model: the most capable option, but every call costs money and
+// needs the internet. I name the exact version so results can be repeated.
 /** An exact Claude model ID, not an alias that could move to a newer model. */
 export const ANTHROPIC_MODEL = "claude-sonnet-5-5";
 // How much Claude thinks before answering. Fixed, so every run uses the same setting.
@@ -37,6 +41,8 @@ export const INTENT_EFFORT = "low" as const;
 // HTTP 400 (npm run pin-test shows it). Run-to-run variation is measured instead: the
 // eval runs every task 3 times.
 
+// WHY: Ollama. A local model runs on my own laptop: free and private, but smaller and
+// less accurate. I picked one small enough for 8 GB of memory that still supports tool calling.
 /** The local model. Must support tool calling. */
 export const OLLAMA_MODEL = (process.env.OLLAMA_MODEL ?? "qwen2.5:3b").trim();
 export const OLLAMA_BASE_URL = (process.env.OLLAMA_BASE_URL ?? "http://localhost:11434").replace(/\/$/, "");
@@ -74,6 +80,8 @@ export type LlmRequest = {
   jsonSchema?: Record<string, unknown>;
 };
 
+// WHY: LLM manager. Every model returns its answer in a different format. This one
+// standard shape means the agent reads Claude and the local model the same way.
 /** What every call returns, whichever provider answered. */
 export type LlmResponse = {
   /** The model's visible text. */
@@ -145,8 +153,12 @@ export class LlmManager {
     if (this.chat) return this.chat;
     if (this.provider === "anthropic") {
       if (!process.env.ANTHROPIC_API_KEY) throw new LlmUnavailableError("ANTHROPIC_API_KEY is not set in server/.env.");
+      // WHY: LangChain. ChatAnthropic is LangChain's connection to Claude. Using LangChain
+      // instead of Claude's own library is what makes the model swappable.
       this.chat = new ChatAnthropic({ model: ANTHROPIC_MODEL, maxTokens: MAX_TOKENS, maxRetries: 2 });
     } else {
+      // WHY: LangChain + Ollama. ChatOllama is the same kind of connection, pointed at the
+      // model running on my laptop. Temperature 0 makes its answers repeatable.
       this.chat = new ChatOllama({
         model: OLLAMA_MODEL,
         baseUrl: OLLAMA_BASE_URL,
@@ -222,6 +234,8 @@ export class LlmManager {
     };
   }
 
+  // WHY: LLM manager. Check the model answers before a run starts. A local model can be
+  // switched off or not downloaded, and I want a clear message, not a crash halfway through.
   /**
    * Confirms the model responds, and throws LlmUnavailableError with what to do if it
    * does not. A success is remembered for 10 minutes, so a run does not pay for a check
