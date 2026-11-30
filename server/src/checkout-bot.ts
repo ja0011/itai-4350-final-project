@@ -1,15 +1,10 @@
-// Fills a merchant's card checkout form in Chromium, like a person would. Merchants use
-// different layouts and field names, so fields are recognized from their autocomplete
-// hints, labels, placeholders, and names rather than from fixed selectors.
-// Never log `card`: it holds the full card number and CVC.
+// the robot that fills in the card form on a store checkout page
 import { chromium, type Page } from "playwright";
 
-export type CardDetails = { name: string; number: string; /** MM/YY */ expiry: string; cvc: string };
+export type CardDetails = { name: string; number: string;  expiry: string; cvc: string };
 
-// Contact details typed into checkouts that ask for them. Not secret.
 const CONTACT = { email: "shopper@example.com", zip: "94105" };
 
-// Set CHECKOUT_SHOW=1 to watch the browser fill the form.
 const SHOW = process.env.CHECKOUT_SHOW === "1";
 const RESULT_VISIBLE_MS = 3000;
 const MAX_PAGES = 3;
@@ -22,7 +17,7 @@ type Role = "number" | "name" | "first" | "last" | "expiry" | "month" | "year" |
 type FieldInfo = {
   tag: "input" | "select";
   autocomplete: string;
-  /** name, id, placeholder, aria-label, title, and label text joined together. */
+
   text: string;
   maxLength: number;
   options: { value: string; label: string }[];
@@ -41,16 +36,13 @@ const AUTOCOMPLETE_ROLES: Record<string, Role> = {
   "postal-code": "zip",
 };
 
-/** Which card or contact detail a field wants, or undefined to leave it empty. */
 export function classify(field: FieldInfo): Role | undefined {
-  // "cardNumber" -> "card number", "exp_month" -> "exp month", "MM/YY" -> "mm yy".
   const text = field.text
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase()
     .replace(/[^a-z0-9#]+/g, " ");
   const has = (pattern: RegExp) => pattern.test(text);
 
-  // Fields that look card-related but must not get card details.
   if (has(/gift|promo|coupon|voucher|discount|phone|mobile/)) return undefined;
 
   const hinted = AUTOCOMPLETE_ROLES[field.autocomplete];
@@ -120,7 +112,6 @@ function valueFor(role: Role, field: FieldInfo, card: CardDetails) {
   }
 }
 
-/** The option whose value or label is the same number, e.g. "7" matches "07", "27" matches "2027". */
 function pickOption(field: FieldInfo, role: Role, wanted: string) {
   const target = Number(wanted);
   const matches = (raw: string) => {
@@ -131,11 +122,6 @@ function pickOption(field: FieldInfo, role: Role, wanted: string) {
   return field.options.find((o) => matches(o.value)) ?? field.options.find((o) => matches(o.label));
 }
 
-/**
- * Opens the checkout page, fills it in, and submits it. Handles checkouts that ask for
- * contact details on a first page. Returns the text of the page the merchant answered
- * with, which never contains more than the card's last 4 digits.
- */
 export async function fillCheckout(checkoutUrl: string, card: CardDetails) {
   const browser = await chromium.launch(SHOW ? { headless: false, slowMo: 150 } : { headless: true });
   try {

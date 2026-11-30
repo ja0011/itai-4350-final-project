@@ -1,5 +1,4 @@
-// Loads server/.env regardless of the directory the process is launched from.
-// Import this first in entry points so env vars exist before other modules read them.
+// loads the keys from the env file
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 

@@ -1,6 +1,4 @@
-// Checks intent parsing. Does not need the store running.
-//   npm run intent                          retry logic with scripted answers, then live samples
-//   npm run intent -- "two day passes" 1    parse one request with a $1.00 budget
+// tests the intent step
 import "./env.js";
 import { MAX_RETRIES, parseIntent, type Complete, type Intent } from "./intent.js";
 
@@ -17,7 +15,6 @@ const check = (ok: boolean, label: string, detail: string) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${label}: ${detail}`);
 };
 
-// ---------- Part 1: retry logic, with scripted answers instead of the model ----------
 console.log(`Retry logic (scripted answers, no API calls). MAX_RETRIES = ${MAX_RETRIES}`);
 
 const scripted = (answers: string[]) => {
@@ -64,7 +61,6 @@ const good = '{"item":"usb-c cable","max_price":10,"quantity":2}';
   check(!r.ok && prompts.length === 1 + MAX_RETRIES, "unexpected extra field", `gave up after ${prompts.length} calls`);
 }
 
-// ---------- Part 2: the real model ----------
 console.log("\nLive parsing with the model");
 const samples: { request: string; budget: number; expect: Intent }[] = [
   { request: "Buy a 7-day weather forecast", budget: 0.1, expect: { item: "7-day weather forecast", max_price: 0.1, quantity: 1 } },
@@ -78,7 +74,7 @@ for (const sample of samples) {
   const started = Date.now();
   const r = await parseIntent(sample.request, sample.budget);
   const got = r.ok ? r.intent : undefined;
-  // The item is free text, so only the numbers are compared exactly here.
+
   const ok = !!got && got.max_price === sample.expect.max_price && got.quantity === sample.expect.quantity;
   check(
     ok,

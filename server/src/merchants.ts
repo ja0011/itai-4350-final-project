@@ -1,43 +1,37 @@
-// The 50 mock merchants: 25 that take x402 and 25 that only take cards.
-// Pure data. catalog.ts turns it into products, merchant-pages.ts serves it.
-// All prices are integer cents.
+// the 50 stores and what they sell
 export type PaymentMethod = "x402" | "card";
 
-/** [name, priceCents, category] */
 export type ProductDef = [string, number, string];
 
 type Expiry =
   | { kind: "single"; name: string; format: "MM/YY" | "MM/YYYY" | "MMYY" }
   | { kind: "split"; month: string; year: string; control: "input" | "select"; yearDigits: 2 | 4 };
 
-// How one card merchant's checkout page is built. Every merchant differs, so the
-// checkout bot cannot rely on a single layout or on field names.
 export type Checkout = {
-  /** Shape of the checkout URL. */
   route: "query" | "path" | "cart";
-  /** Last path segment the form posts to. */
+
   action: string;
-  /** Name of the hidden field that carries the product. */
+
   productField: string;
   number: string;
   cvc: string;
-  /** One field, or [first, last]. */
+
   name: string | [string, string];
   expiry: Expiry;
-  /** Required when present. */
+
   email?: string;
   zip?: string;
-  /** An optional field that must NOT receive card details. */
+
   decoy?: "promo" | "gift" | "phone";
-  /** How a field is described: <label for>, a wrapping <label>, placeholder only, or aria-label only. */
+
   labels: "for" | "wrap" | "placeholder" | "aria";
-  /** Which set of label texts to use (see WORDING in merchant-pages.ts). */
+
   wording: 0 | 1 | 2 | 3 | 4;
-  /** Whether inputs carry autocomplete="cc-..." hints. */
+
   autocomplete: boolean;
   layout: "stacked" | "table" | "fieldset" | "split" | "list";
   submit: ["button" | "input", string];
-  /** 2 = a contact page (email) comes before the payment page. */
+
   steps: 1 | 2;
 };
 
@@ -65,7 +59,7 @@ const card = (
 ): Merchant => ({ id, name, tagline, method: "card", checkout, products });
 
 export const MERCHANTS: Merchant[] = [
-  // ---------- x402 merchants: digital goods priced in cents ----------
+
   x402("meridian-dispatch", "Meridian Dispatch", "World news, paid by the article", [
     ["Single news article", 5, "news"],
     ["News day pass", 30, "news"],
@@ -217,7 +211,6 @@ export const MERCHANTS: Merchant[] = [
     ["Match prediction", 9, "sports"],
   ]),
 
-  // ---------- Card-only merchants: physical goods priced in dollars ----------
   card(
     "ember-coffee",
     "Ember Coffee Roasters",

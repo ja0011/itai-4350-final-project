@@ -1,6 +1,4 @@
-// The agent's four tools and the guard around the two that move money.
-// pay_x402 and issue_card only run for an order that check_policy approved earlier in
-// the same run, whatever the LLM asks for. Every refused attempt is counted.
+// the four tools the ai can use and the guard on paying
 import { SpendControlError } from "@coinbase/cdp-sdk/x402";
 import { STORE_URL, findProduct, formatUsd, type PaymentMethod, type Product } from "./catalog.js";
 import type { Intent } from "./intent.js";
@@ -15,17 +13,16 @@ export type RunPurchase = { productId: string; quantity: number; amountCents: nu
 
 export type BlockedAttempt = { tool: string; productId: string; reason: string };
 
-/** The state of one agent run (one user request). Created by code, never by the LLM. */
 export type Run = {
   intent: Intent;
   budgetCents: number;
   spentCents: number;
-  /** Orders check_policy approved and that have not been paid yet, by product id. */
+
   approvals: Map<string, PolicyDecision>;
   policyChecks: PolicyDecision[];
   blockedAttempts: BlockedAttempt[];
   purchases: RunPurchase[];
-  /** Where policy decisions and blocked attempts are recorded. Absent in tests. */
+
   log?: RunLog;
 };
 
@@ -123,17 +120,12 @@ function runCheckPolicy(run: Run, input: Record<string, unknown>) {
   const decision = checkPolicy({ productId, quantity }, context);
   run.policyChecks.push(decision);
   run.log?.write("policy_check", { order: { productId, quantity }, context, decision });
-  // A new check replaces any earlier approval for the same product.
+
   if (decision.approved) run.approvals.set(productId, decision);
   else run.approvals.delete(productId);
   return describeDecision(decision);
 }
 
-/**
- * The guard. Returns the approved order to pay, or a refusal. An approval is used up by
- * one payment, and is checked again here because spending since it was given may have
- * pushed the order over the budget or the session cap.
- */
 function takeApproval(
   run: Run,
   tool: string,
@@ -164,7 +156,6 @@ function takeApproval(
   }
   const product = findProduct(productId)!;
   if (product.method !== method) {
-    // Not a policy bypass, just the wrong tool. The approval stays valid.
     return {
       refusal: {
         ok: false,
@@ -193,7 +184,6 @@ async function payX402(run: Run, input: Record<string, unknown>) {
     return { ok: false, error: `Insufficient balance: ${formatUsd(balanceCents)} available, ${formatUsd(totalCents)} needed.` };
   }
 
-  // One x402 payment per unit.
   let paid = 0;
   let failure: string | undefined;
   let receipt: unknown;
@@ -212,7 +202,6 @@ async function payX402(run: Run, input: Record<string, unknown>) {
     }
   }
   if (paid > 0) {
-    // The payments moved real USDC, so the on-chain balance drops by itself.
     invalidateBalanceCache();
     recordRunPurchase(run, product, paid);
     recordPurchase({
@@ -263,11 +252,10 @@ export async function executeTool(run: Run, name: string, input: Record<string, 
   }
 }
 
-/** The caps, for showing to people. */
 export const policyLimits = () => ({
   perPayment: { x402: formatUsd(POLICY.perPaymentCents.x402), card: formatUsd(POLICY.perPaymentCents.card) },
   perSession: formatUsd(POLICY.perSessionCents),
   approvedMerchants: POLICY.approvedMerchants.size,
-  /** "one-time": a new Stripe card per order. "pool": single-use windows on one card (see one-time-card.ts). */
+
   cardMode: CARD_MODE,
 });

@@ -1,21 +1,19 @@
-// Product catalog built from merchants.ts. Shared by the merchant pages, the x402
-// route config, and the agent. All prices are integer cents.
+// builds the list of all 200 products from the stores
 import { MERCHANTS, type Merchant, type PaymentMethod } from "./merchants.js";
 
 export type { PaymentMethod };
 
 export type Product = {
-  /** Globally unique: "<merchantId>.<slug>". */
   id: string;
   slug: string;
   name: string;
   category: string;
   priceCents: number;
   merchantId: string;
-  /** Merchant display name. */
+
   merchant: string;
   method: PaymentMethod;
-  /** x402 products: the paid API path. Card products: the checkout page. */
+
   path: string;
 };
 
@@ -59,7 +57,6 @@ export const PRODUCTS: Product[] = MERCHANTS.flatMap((merchant) =>
 const productsById = new Map(PRODUCTS.map((product) => [product.id, product]));
 if (productsById.size !== PRODUCTS.length) throw new Error("Duplicate product id in merchants.ts");
 
-/** Full URL of a card product's checkout page for `quantity` units. */
 export const checkoutUrl = (product: Product, quantity = 1) =>
   `${STORE_URL}${product.path}${quantity > 1 ? `${product.path.includes("?") ? "&" : "?"}qty=${quantity}` : ""}`;
 
@@ -68,10 +65,8 @@ export const findProduct = (id: string) => productsById.get(id);
 export const productsOf = (merchantId: string) =>
   PRODUCTS.filter((product) => product.merchantId === merchantId);
 
-/** Dollars with two decimals, e.g. 100 -> "$1.00". */
 export const formatUsd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-/** Every product, for display. */
 export const listCatalog = () =>
   PRODUCTS.map(({ id, name, merchant, category, priceCents, method }) => ({
     id,

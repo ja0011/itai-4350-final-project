@@ -1,6 +1,4 @@
-// AI shopping agent. The LLM parses the request into a structured order, searches,
-// picks a product, and chooses the payment path. Code enforces the policy and moves
-// the money (see tools.ts and policy.ts). Every step is written to the run log.
+// the main agent  it reads the request then lets the ai use the tools
 import { formatUsd } from "./catalog.js";
 import { INTENT_SYSTEM, modelCompleter, parseIntent, type Intent } from "./intent.js";
 import { getLlm, userMessage, type LlmManager, type Provider } from "./llm.js";
@@ -25,11 +23,10 @@ Buy nothing when no product matches the request, or when every matching product 
 Finish with two or three short sentences of plain text, with no markdown: what you bought, from which merchant, the total, and how it was paid; or that you bought nothing and why.`;
 
 export type AgentOptions = {
-  /** Set by the eval runner so a log can be matched to its task. */
   taskId?: string;
-  /** Which model to use. Defaults to LLM_PROVIDER. */
+
   provider?: Provider;
-  /** Receives every run-log event as it happens. */
+
   onEvent?: (event: RunEvent) => void;
 };
 
@@ -37,7 +34,7 @@ type Finish = { reply: string; intent: Intent | null; intentAttempts: number };
 
 export async function runAgent(message: string, budgetUsd: number, options: AgentOptions = {}) {
   const llm = getLlm(options.provider);
-  // Fail before anything is logged or bought if the chosen model does not respond.
+
   await llm.ensureAvailable();
   const log = createRunLog(options.onEvent);
   const startedAt = Date.now();
@@ -101,7 +98,6 @@ async function work(
   log: RunLog,
   onRun: (run: Run) => void,
 ): Promise<Finish> {
-  // Step 1: structured intent. Without a valid one, nothing is bought.
   const parsed = await parseIntent(message, budgetUsd, modelCompleter(llm));
   for (const attempt of parsed.attempts) {
     log.write("llm_request", {
@@ -139,7 +135,6 @@ async function work(
   onRun(run);
   const done = (reply: string): Finish => ({ reply, intent, intentAttempts: parsed.attempts.length });
 
-  // Step 2: the tool-use loop works from the request and the parsed order.
   const messages = [
     userMessage(
       `${message}\n\nParsed order: ${JSON.stringify(intent)}\n` + `Budget for the whole order: ${formatUsd(run.budgetCents)}`,

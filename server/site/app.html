@@ -70,7 +70,6 @@
 const $ = (id) => document.getElementById(id);
 let config = { models: {}, limits: { perPayment: {} } };
 
-// ---------- The form ----------
 const choice = { agent: "full", provider: "anthropic" };
 const HELP = {
   agent: {
@@ -116,7 +115,6 @@ $("examples").querySelectorAll("button").forEach((b) => (b.onclick = () => {
   run();
 }));
 
-// ---------- Showing one run ----------
 const RULES = {
   over_budget: "Over the budget", over_max_price: "Over the price limit", over_per_payment_cap: "Over the spending cap for one payment",
   over_session_cap: "Over the spending cap for one request", merchant_not_approved: "Store not approved", invalid_quantity: "Invalid quantity", unknown_product: "Unknown product",

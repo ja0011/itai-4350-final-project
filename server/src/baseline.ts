@@ -1,7 +1,4 @@
-// The baseline agent the full agent is compared against. It can only search and pay by
-// filling in a card checkout form with one reusable card. It has no x402, no policy
-// engine, no one-time card, and no intent parsing step: the budget is only a sentence
-// in its prompt, and nothing in code stops it from going over.
+// the basic agent i compare against  it can only search and pay by card
 import { findProduct, formatUsd } from "./catalog.js";
 import { getLlm, userMessage, type Provider, type ToolDef } from "./llm.js";
 import { runToolLoop } from "./loop.js";
@@ -88,7 +85,7 @@ export async function runBaseline(
     if (product.method !== "card") {
       return { ok: false, error: `${product.merchant} has no card checkout form. It only accepts x402, which this agent cannot pay.` };
     }
-    // No budget check, no approved-merchant list, no caps: whatever the model asks for is paid.
+
     const result = await payWithStandingCard(product, quantity);
     if (result.ok) {
       const amountCents = product.priceCents * quantity;

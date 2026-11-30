@@ -1,6 +1,4 @@
-// Local server for the 50 mock merchants (x402 routes and card checkouts) and the agent API.
-// The x402 setup is based on Coinbase's seller quickstart:
-// https://docs.cdp.coinbase.com/x402/seller/quickstart
+// starts the server
 import "./env.js";
 import express, { type RequestHandler } from "express";
 import { createX402Server } from "@coinbase/cdp-sdk/x402";
@@ -22,7 +20,6 @@ const RETRY_EVERY_MS = 30_000;
 
 const startupLog = (step: string) => console.log(`[startup] ${new Date().toISOString()} ${step}`);
 
-// Reaching this line means every import finished. None of them make a network call.
 startupLog("imports finished");
 
 const x402Routes = Object.fromEntries(
@@ -32,7 +29,6 @@ const x402Routes = Object.fromEntries(
   ]),
 );
 
-// Set once createX402Server succeeds. Until then the protected routes answer 503.
 let x402Ready: RequestHandler | undefined;
 
 const app = express();
@@ -81,9 +77,9 @@ app.post("/api/chat", async (req, res) => {
   }
   try {
     const taskId = typeof req.body?.taskId === "string" ? req.body.taskId : undefined;
-    // { "agent": "baseline" } runs the card-form-only baseline instead of the full agent.
+
     const run = req.body?.agent === "baseline" ? runBaseline : runAgent;
-    // { "provider": "ollama" } uses the local model for this request instead of LLM_PROVIDER.
+
     const provider = req.body?.provider ?? DEFAULT_PROVIDER;
     if (!isProvider(provider)) {
       res.status(400).json({ error: 'provider must be "anthropic" or "ollama".' });
@@ -108,19 +104,15 @@ app.listen(PORT, () => {
   console.log(`Site: http://localhost:${PORT}`);
 });
 
-// createX402Server has no way to skip its own account lookup or facilitator sync:
-// both happen before it returns. @x402/express's syncFacilitatorOnStart only skips
-// a second sync inside the middleware, so it cannot unblock startup.
 void connectX402();
 
 function installX402(server: Awaited<ReturnType<typeof createX402Server>>, label: string) {
   if (x402Ready) return;
-  // Already initialized inside createX402Server, so the middleware must not sync again.
+
   x402Ready = paymentMiddlewareFromHTTPServer(server, undefined, undefined, false);
   startupLog(`${label}: done, payments go to ${server.payToEvmAddress}`);
 }
 
-// One attempt. A timeout rejects this call but a late success still installs.
 async function attemptX402(label: string) {
   if (x402Ready) return;
   startupLog(`${label}: start`);

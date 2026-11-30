@@ -1,4 +1,4 @@
-// Keyword search over every merchant's products. Plain code, no LLM.
+// keyword search over the products
 import { PRODUCTS, formatUsd, type Product } from "./catalog.js";
 import { findMerchant } from "./merchants.js";
 
@@ -8,7 +8,6 @@ const STOP_WORDS = new Set(
 
 const MAX_RESULTS = 12;
 
-/** "USB-C cables, 6 ft" -> ["usb", "c", "cable", "6", "ft"] */
 export function tokens(text: string) {
   return text
     .toLowerCase()
@@ -33,11 +32,6 @@ export type SearchResult = {
   payment_method: Product["method"];
 };
 
-/**
- * Products that share words with the query. The products matching the most query words
- * come first, cheapest first among those. A word can match the product name, the
- * merchant name, the category, or the merchant's tagline.
- */
 export function searchProducts(query: string): SearchResult[] {
   const words = [...new Set(tokens(query))];
   if (words.length === 0) return [];

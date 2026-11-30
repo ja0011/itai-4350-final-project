@@ -1,4 +1,3 @@
-// Shared by every page of the site: the nav, the footer, and small helpers.
 const REPO_URL = "https://github.com/ja0011/itai-4350-final-project";
 
 const NAV = [
@@ -8,7 +7,6 @@ const NAV = [
   ["/stores", "Stores"],
 ];
 
-/** Escapes text for use inside HTML. */
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 }
@@ -17,13 +15,11 @@ function getJson(url) {
   return fetch(url).then((response) => response.json());
 }
 
-/** "x402" or "card only", as a small tag. */
 function methodTag(method) {
   if (!method) return "";
   return method === "x402" ? '<span class="tag x402">x402</span>' : '<span class="tag card-only">card only</span>';
 }
 
-/** { count, of } as "69.0% (87/126)". */
 function ratioText(r) {
   return !r || !r.of ? "n/a" : ((100 * r.count) / r.of).toFixed(1) + "% (" + r.count + "/" + r.of + ")";
 }

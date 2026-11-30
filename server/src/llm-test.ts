@@ -1,7 +1,4 @@
-// Tests the LLM manager: the availability check and the standard response, for one or
-// both providers. Does not need the store running.
-//   npm run llm-test                 both providers
-//   npm run llm-test -- ollama       only the local model (or: anthropic)
+// tests the llm manager on claude and the local model
 import "./env.js";
 import { LlmUnavailableError, PROVIDERS, getLlm, isProvider, userMessage, type LlmResponse, type ToolDef } from "./llm.js";
 
@@ -44,7 +41,6 @@ for (const provider of providers) {
     continue;
   }
 
-  // Plain text.
   const plain = await llm.complete({ purpose: "check", system: "Answer in one short sentence.", messages: [userMessage("What is 2 + 2?")] });
   console.log(`      ${show(plain)}`);
   check(
@@ -52,7 +48,6 @@ for (const provider of providers) {
     "plain answer comes back in the standard structure",
   );
 
-  // A tool call.
   const tool = await llm.complete({
     purpose: "agent",
     system: "You are a shopping agent. Use the search_merchant tool to look for products.",
@@ -67,7 +62,6 @@ for (const provider of providers) {
     call ? `${call.name}(${JSON.stringify(call.args)})` : "the model did not call the tool",
   );
 
-  // JSON constrained to a schema.
   const json = await llm.complete({
     purpose: "intent",
     system: "Reply with JSON only.",
@@ -84,7 +78,6 @@ for (const provider of providers) {
   try {
     parsed = JSON.parse(json.text);
   } catch {
-    // Reported by the check below.
   }
   check(
     typeof parsed.name === "string" && typeof parsed.price === "number",

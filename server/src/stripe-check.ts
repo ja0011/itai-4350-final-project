@@ -1,8 +1,4 @@
-// Diagnoses the Stripe Issuing test setup: the cardholder, the project's cards, their
-// spending limits, and why recent authorizations were declined. Prints no card numbers.
-// Does not need the store running.
-//   npm run stripe-check            read-only
-//   npm run stripe-check -- --issue also try to create one card, to see if issuing is allowed
+// shows what is going on with the stripe test account
 import "./env.js";
 import { findCardholder, getFinancialAccountId, getStripe, safeErrorMessage, type CardCreateParamsV2 } from "./one-time-card.js";
 

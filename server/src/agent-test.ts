@@ -1,8 +1,4 @@
-// Sends one request to the running store server and prints the agent's reply.
-//   npm run agent -- "Buy a 7-day weather forecast" 0.10
-// The second argument is the budget in dollars (default 5).
-//   npm run baseline -- "Buy a sticker pack" 5     the same, with the baseline agent
-//   npm run agent -- "Buy a sticker pack" 5 --provider ollama     use the local model
+// sends one request to the agent and prints what happened
 const args = process.argv.slice(2);
 const agent = args.includes("--baseline") ? "baseline" : "full";
 const providerAt = args.indexOf("--provider");

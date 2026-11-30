@@ -1,6 +1,4 @@
-// Checks that everything that can be pinned is pinned: dependency versions, the model,
-// and the model settings. Also shows, with one live call, why temperature 0 is not set.
-// Does not need the store running.
+// checks the versions are pinned
 import "./env.js";
 import { readFileSync } from "node:fs";
 import { ChatAnthropic } from "@langchain/anthropic";
@@ -13,7 +11,6 @@ const check = (ok: boolean, label: string, detail = "") => {
 };
 const readJson = (relative: string) => JSON.parse(readFileSync(new URL(relative, import.meta.url), "utf8"));
 
-// ---------- 1. Dependencies ----------
 console.log("Dependencies");
 const pkg = readJson("../package.json") as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
 const pinned = Object.entries({ ...pkg.dependencies, ...pkg.devDependencies });
@@ -30,7 +27,6 @@ for (const name of ["@langchain/core", "@langchain/anthropic", "@langchain/ollam
   console.log(`      ${name} ${pkg.dependencies[name]}`);
 }
 
-// ---------- 2. Model settings ----------
 console.log("\nModel settings");
 const llm = getLlm("anthropic");
 console.log(`      ${JSON.stringify(llm.settings())}`);
@@ -40,13 +36,12 @@ const plain = await llm.complete({ purpose: "check", system: "You are a connecti
 check(plain.model.startsWith(ANTHROPIC_MODEL), "a call with the pinned settings succeeds", `answered by ${plain.model}`);
 
 try {
-  // Outside the manager on purpose: the manager never sends a temperature to Claude.
   await new ChatAnthropic({ model: ANTHROPIC_MODEL, maxTokens: 200, temperature: 0, maxRetries: 0 }).invoke("Reply with the single word: ok");
   check(false, "temperature 0 is rejected by this model", "the call unexpectedly succeeded, so temperature 0 could be set after all");
 } catch (error) {
   const status = (error as { status?: number }).status;
   const message = error instanceof Error ? error.message : String(error);
-  // The API answers HTTP 400. Newer LangChain versions know this and refuse before sending.
+
   check(
     /temperature/i.test(message),
     "temperature 0 is rejected by this model",

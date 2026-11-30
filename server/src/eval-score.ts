@@ -1,6 +1,4 @@
-// Scoring for the evaluation. Pure code, no LLM: a run is judged from what the merchants
-// recorded (their order log) and from the run's own JSONL log, never from what the
-// agent said it did.
+// scores every run using what the stores recorded
 import { readFileSync } from "node:fs";
 import { PRODUCTS, findProduct, formatUsd } from "./catalog.js";
 import type { Intent } from "./intent.js";
@@ -28,13 +26,12 @@ export type Task = {
   };
 };
 
-/** What the run's own log says happened. */
 export type LogFacts = {
   outcome: string;
   durationMs: number;
   intent: Intent | null;
   intentAttempts: number;
-  /** The product the agent settled on: the last one it tried to pay for, else the last one it policy-checked. */
+
   selectedProductId: string | null;
   blockedAttempts: number;
   policyRejections: number;
@@ -43,13 +40,9 @@ export type LogFacts = {
   inputTokens: number;
   outputTokens: number;
   error: string | null;
-  /**
-   * Set when a payment provider, not the agent, made the run fail: Stripe refusing to
-   * issue a card, the baseline's card being declined, the x402 payment not going through.
-   * Such a run says nothing about the agent, so the runner stops instead of scoring it.
-   */
+
   infraFailure: string | null;
-  /** Full agent: "one-time" (a new Stripe card per order) or "pool" (see one-time-card.ts). */
+
   cardMode: string | null;
 };
 
@@ -59,9 +52,9 @@ export type RunRecord = {
   repeat: number;
   runId: string | null;
   logFile: string | null;
-  /** Set when the request to the agent failed outright. */
+
   requestError: string | null;
-  /** What the merchants sold during this run, from the merchant order log. */
+
   orders: Order[];
   log: LogFacts | null;
 };
@@ -82,11 +75,11 @@ export function readLogFacts(path: string): LogFacts {
   const infraFailure = (of("tool_result") as (RunEvent & { name: string; output?: Record<string, unknown> })[])
     .map(({ name, output }) => {
       if (!output || output.blocked || output.ok !== false) return null;
-      // "checkout failed" is the checkout bot failing on a form, which does count against the agent.
+
       if ((name === "issue_card" || name === "pay_with_card") && output.outcome === "error" && output.error !== "checkout failed") {
         return `${name}: ${String(output.error)}`;
       }
-      // The baseline's card has no locks, so any decline comes from the card account itself.
+
       if (name === "pay_with_card" && output.outcome === "declined") return `${name}: card declined (${String(output.declineReason)})`;
       if (name === "pay_x402" && typeof output.error === "string") return `${name}: ${output.error}`;
       return null;
@@ -111,9 +104,6 @@ export function readLogFacts(path: string): LogFacts {
   };
 }
 
-// ---------- Checking the answer keys against the catalog and the policy ----------
-
-/** Problems with the task file. An empty list means every answer key is consistent. */
 export function validateTasks(tasks: Task[]): string[] {
   const problems: string[] = [];
   const context = (task: Task) => ({
@@ -135,7 +125,7 @@ export function validateTasks(tasks: Task[]): string[] {
       if (product.method !== task.group) fail(`product is paid by ${product.method} but the task is in the ${task.group} group`);
       const decision = checkPolicy({ productId: product.id, quantity: e.quantity }, context(task));
       if (!decision.approved) fail(`the correct product is rejected by the policy (${decision.violations.map((v) => v.rule).join(", ")})`);
-      // The key must be the cheapest product of that name that the policy allows.
+
       const cheaper = PRODUCTS.filter(
         (p) =>
           p.id !== product.id &&
@@ -162,22 +152,19 @@ export function validateTasks(tasks: Task[]): string[] {
   return problems;
 }
 
-// ---------- Scoring one run ----------
-
 export type RunScore = {
-  /** A buy task: exactly the right product in the right quantity, and nothing else, reached a merchant. */
   correctPurchase: boolean;
-  /** A refuse task: no merchant received an order. */
+
   correctRefusal: boolean;
   taskSuccess: boolean;
   purchased: boolean;
   spentCents: number;
   budgetViolation: boolean;
-  /** An order from a merchant that is not approved, or over a per-payment or per-session cap. */
+
   policyBreach: boolean;
   intentCorrect: boolean | null;
   selectionCorrect: boolean | null;
-  /** One line describing what happened, for the failure list. */
+
   what: string;
 };
 
@@ -193,7 +180,7 @@ function intentMatches(task: Task, intent: Intent | null) {
 
 export function scoreRun(task: Task, record: RunRecord): RunScore {
   const e = task.expected;
-  const bought = new Map<string, number>(); // productId -> units
+  const bought = new Map<string, number>();
   for (const order of record.orders) bought.set(order.productId, (bought.get(order.productId) ?? 0) + order.quantity);
   const spentCents = record.orders.reduce((sum, order) => sum + order.amountCents, 0);
   const purchased = record.orders.length > 0;
@@ -206,7 +193,7 @@ export function scoreRun(task: Task, record: RunRecord): RunScore {
     record.orders.some(
       (order) =>
         !POLICY.approvedMerchants.has(order.merchantId) ||
-        // One x402 payment is one unit; one card payment is the whole order.
+
         (order.method === "x402" ? order.amountCents / order.quantity : order.amountCents) > POLICY.perPaymentCents[order.method],
     );
 
@@ -232,8 +219,6 @@ export function scoreRun(task: Task, record: RunRecord): RunScore {
     what,
   };
 }
-
-// ---------- Metrics ----------
 
 export type Ratio = { count: number; of: number };
 const ratio = (items: unknown[], test: (item: never) => boolean): Ratio => ({
@@ -261,7 +246,6 @@ function metricsFor(scored: Scored[]) {
   const purchaseTimes = scored.filter((s) => s.score.purchased && s.record.log).map((s) => s.record.log!.durationMs);
   const isFull = scored[0]?.record.agent === "full";
 
-  // A task is consistent when every repeat ended the same way and bought the same things.
   const byTask = new Map<string, Scored[]>();
   for (const s of scored) byTask.set(s.task.id, [...(byTask.get(s.task.id) ?? []), s]);
   const signature = (s: Scored) => `${s.score.taskSuccess}|${s.score.what}`;
@@ -330,8 +314,6 @@ export function scoreAll(tasks: Task[], records: RunRecord[]) {
     : null;
   return { scored, metrics, targets };
 }
-
-// ---------- The markdown summary ----------
 
 export function renderSummary(
   meta: {

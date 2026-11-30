@@ -1,7 +1,4 @@
-// The tool-use loop shared by the full agent and the baseline agent: call the model,
-// run the tools it asks for, send the results back, until it stops asking. It talks to
-// the model only through the LLM manager, so it is the same for Claude and a local model.
-// Every prompt, answer, tool call, and tool result is written to the run log.
+// the loop where the ai asks for a tool and code runs it
 import type { BaseMessage } from "@langchain/core/messages";
 import { describeMessage, toolResultMessage, type LlmManager, type LlmResponse, type ToolDef } from "./llm.js";
 import { loggableContent, type RunLog } from "./run-log.js";
@@ -15,12 +12,11 @@ type LoopOptions = {
   llm: LlmManager;
   system: string;
   tools: ToolDef[];
-  /** The conversation so far. The loop appends to it. */
+
   messages: BaseMessage[];
   execute: (name: string, input: Record<string, unknown>) => Promise<unknown>;
 };
 
-/** A model answer as logged: text and tool calls as content blocks, plus the standard response fields. */
 export const describeResponse = (response: LlmResponse) => ({
   provider: response.provider,
   model: response.model,
@@ -35,7 +31,6 @@ export const describeResponse = (response: LlmResponse) => ({
   durationMs: response.latencyMs,
 });
 
-/** Runs the loop and returns the model's final text. */
 export async function runToolLoop({ log, llm, system, tools, messages, execute }: LoopOptions): Promise<string> {
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     log.write("llm_request", {
@@ -43,7 +38,7 @@ export async function runToolLoop({ log, llm, system, tools, messages, execute }
       turn,
       provider: llm.provider,
       model: llm.model,
-      // The system prompt and tool definitions are the same on every turn.
+
       ...(turn === 0 ? { system, tools } : { systemAndTools: "same as turn 0" }),
       messages: messages.map((m) => {
         const described = describeMessage(m);
@@ -56,8 +51,6 @@ export async function runToolLoop({ log, llm, system, tools, messages, execute }
 
     if (response.toolCalls.length === 0) return response.text;
 
-    // Tools run one at a time, in the order the model asked, so the payment guard
-    // always sees the effect of the call before it.
     for (const call of response.toolCalls) {
       log.write("tool_call", { turn, toolUseId: call.id, name: call.name, input: call.args });
       const calledAt = Date.now();

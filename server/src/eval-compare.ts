@@ -1,8 +1,6 @@
-// The "Claude vs. local model" section of results/results.md: the full agent on two
-// models, every metric side by side. Computed from the two saved results files.
+// builds the claude vs local model comparison
 import { TARGETS, median, scoreAll, showRatio, type Ratio, type RunRecord, type Scored, type Task } from "./eval-score.js";
 
-/** USD per million tokens. A local model has no per-call price. */
 const PRICE_PER_MTOK: Record<string, { input: number; output: number }> = {
   "claude-sonnet-5-5": { input: 2, output: 10 },
 };
@@ -15,7 +13,6 @@ export type SavedResults = {
   runs: RunRecord[];
 };
 
-/** The full agent's numbers for one saved evaluation, including how its buy tasks ended. */
 export function fullAgentView(tasks: Task[], saved: SavedResults) {
   const records = saved.runs.filter((r) => r.agent === "full");
   const { scored, metrics } = scoreAll(tasks, records);
@@ -35,7 +32,7 @@ export function fullAgentView(tasks: Task[], saved: SavedResults) {
     costPerRunUsd: price ? (m.inputTokens * price.input + m.outputTokens * price.output) / 1e6 / m.runs : 0,
     priced: !!price,
     callsPerRun: m.modelCalls / m.runs,
-    // What happened on tasks where something should have been bought.
+
     buys: buys.length,
     buyRight: buys.filter((s) => s.score.correctPurchase).length,
     buyNothing: buys.filter((s) => !s.score.purchased).length,
@@ -49,7 +46,6 @@ export function fullAgentView(tasks: Task[], saved: SavedResults) {
   };
 }
 
-/** `notes` is hand-written analysis kept in results/comparison-notes.md. */
 export function renderComparison(tasks: Task[], claude: SavedResults, local: SavedResults, notes: string | null) {
   const a = fullAgentView(tasks, claude);
   const b = fullAgentView(tasks, local);

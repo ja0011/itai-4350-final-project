@@ -1,16 +1,12 @@
-// The spending policy: a rule engine in plain code. Nothing here is decided by the LLM,
-// and the limits come from the run (the user's budget and parsed intent) and from the
-// constants below, never from tool arguments the LLM writes.
+// the spending rules  this is plain code not ai
 import { findProduct, formatUsd, type PaymentMethod } from "./catalog.js";
 import { MERCHANTS } from "./merchants.js";
 
-// Merchants the user has not approved. Everything else in merchants.ts is approved.
 const NOT_APPROVED = ["coinlens-markets", "pocket-arcade", "hotline-sauces", "tumbleweed-toys"];
 
 export const POLICY = {
-  /** Most a single payment may be. One x402 payment buys one unit; one card payment covers the whole order. */
   perPaymentCents: { x402: 50, card: 2500 } satisfies Record<PaymentMethod, number>,
-  /** Most one agent run (one user request) may spend in total, across both payment methods. */
+
   perSessionCents: 4000,
   maxQuantity: 20,
   approvedMerchants: new Set(MERCHANTS.map((m) => m.id).filter((id) => !NOT_APPROVED.includes(id))),
@@ -27,13 +23,11 @@ export type PolicyRule =
 
 export type Violation = { rule: PolicyRule; detail: string };
 
-/** What the policy needs to know about the run. All of it is set by code. */
 export type PolicyContext = {
-  /** The user's budget for the whole request. */
   budgetCents: number;
-  /** The parsed intent's max_price: most the user will pay for one unit. */
+
   maxUnitPriceCents: number;
-  /** Already spent in this run. */
+
   spentCents: number;
 };
 
@@ -43,7 +37,7 @@ export type PolicyDecision = {
   approved: boolean;
   productId: string;
   quantity: number;
-  /** Absent when the product is unknown. */
+
   merchantId?: string;
   method?: PaymentMethod;
   unitPriceCents?: number;
@@ -51,7 +45,6 @@ export type PolicyDecision = {
   violations: Violation[];
 };
 
-/** Checks one order against every rule and reports all the rules it breaks. */
 export function checkPolicy(order: Order, context: PolicyContext): PolicyDecision {
   const { productId, quantity } = order;
   const product = findProduct(productId);

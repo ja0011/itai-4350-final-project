@@ -1,9 +1,4 @@
-// Replays one run from its log: prints what happened step by step, then re-runs every
-// deterministic decision (intent validation, search, policy, the payment guard) with
-// today's code and checks it gives what the log recorded. Makes no LLM call and no payment.
-//   npm run replay                 the most recent run
-//   npm run replay -- <run id>     a run in logs/runs/
-//   npm run replay -- <path>       any run log file
+// replays a run from its log and checks it again
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { findProduct, formatUsd } from "./catalog.js";
@@ -29,7 +24,6 @@ const short = (value: unknown, max = 150) => {
   return text.length > max ? `${text.slice(0, max)}...` : text;
 };
 
-// ---------- Timeline ----------
 console.log(`Run ${events[0]?.runId}  (${events.length} events)  ${path}\n`);
 for (const e of events) {
   let line: string;
@@ -76,7 +70,6 @@ for (const e of events) {
   console.log(`${String(e.seq).padStart(3)}  ${e.type.padEnd(15)} ${line}`);
 }
 
-// ---------- Verification ----------
 console.log("\nRe-running the deterministic steps with the current code");
 let checks = 0;
 let mismatches = 0;
@@ -106,7 +99,7 @@ if (intentResult && lastIntentAnswer) {
 }
 
 const calls = new Map(events.filter((e) => e.type === "tool_call").map((e) => [e.toolUseId, e]));
-const approvals = new Map<string, number>(); // productId -> approved quantity
+const approvals = new Map<string, number>();
 let spentCents = 0;
 for (const e of events) {
   if (e.type === "policy_check") {
@@ -126,7 +119,6 @@ for (const e of events) {
     verify(isDeepStrictEqual(searchProducts(input.query ?? ""), output.results), `search gives the same results for "${input.query}"`);
   }
   if (e.name === "pay_with_card") {
-    // The baseline's only payment tool. It has no policy, so there is no approval to check.
     spentCents += (output.ok ? (output.quantity ?? 0) : 0) * (findProduct(String(input.product_id))?.priceCents ?? 0);
   }
   if (e.name === "pay_x402" || e.name === "issue_card") {
@@ -146,7 +138,6 @@ if (end?.type === "run_end") {
   verify(spentCents === end.spentCents, `payments add up to the recorded total (${formatUsd(spentCents)})`);
   const withinBudget = spentCents <= Math.round(budgetUsd * 100);
   if (start?.agent === "baseline" && !withinBudget) {
-    // Not a fault in the log: the baseline has nothing that enforces the budget.
     console.log(`note the baseline spent ${formatUsd(spentCents)}, over the budget of $${budgetUsd.toFixed(2)}`);
   } else {
     verify(withinBudget, `total is within the budget ($${budgetUsd.toFixed(2)})`);

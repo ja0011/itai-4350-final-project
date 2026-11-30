@@ -1,5 +1,4 @@
-// Tests the log scrubber, then scans every file in logs/ for anything secret.
-// Does not need the store running.
+// checks no card numbers or keys end up in the logs
 import "./env.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -11,12 +10,10 @@ const check = (ok: boolean, label: string, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? `: ${detail}` : ""}`);
 };
 
-// ---------- 1. The scrubber ----------
 console.log("Scrubber");
 const removed = (text: string, secret: string) => !scrubString(text).includes(secret) && scrubString(text).includes(REDACTED);
 const kept = (text: string) => scrubString(text) === text;
 
-// Stripe's published test card numbers, not real cards.
 check(removed("card 4242424242424242 was used", "4242424242424242"), "16-digit card number");
 check(removed("card 4000 0566 5566 5556 was used", "4000 0566 5566 5556"), "card number with spaces");
 check(removed("number=5555-5555-5555-4444&x=1", "5555-5555-5555-4444"), "card number with dashes");
@@ -44,14 +41,13 @@ check(
 );
 check(nested.output.note[0] === `pan ${REDACTED}` && nested.output.last4 === "0138" && nested.quantity === 2, "nested values are scrubbed, safe fields are kept");
 
-// ---------- 2. Every log file on disk ----------
 console.log("\nScanning logs/");
 const LOG_DIR = fileURLToPath(new URL("../../logs/", import.meta.url));
 const files = [
   ...(existsSync(RUN_LOG_DIR) ? readdirSync(RUN_LOG_DIR).map((f) => `${RUN_LOG_DIR}${f}`) : []),
   ...(existsSync(LOG_DIR) ? readdirSync(LOG_DIR).filter((f) => f.endsWith(".jsonl")).map((f) => `${LOG_DIR}${f}`) : []),
 ];
-// Restore the real environment values for the scan.
+
 delete process.env.CDP_WALLET_SECRET;
 await import("dotenv").then((dotenv) => dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)), quiet: true }));
 

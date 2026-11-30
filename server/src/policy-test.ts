@@ -1,6 +1,4 @@
-// Tests the policy engine, the search, the card lock, and the guard on the pay tools.
-// No LLM is involved: the tools are called directly, the way a misbehaving model might.
-// Needs the store running (npm run store). Spends $0.03 of testnet USDC.
+// tests the spending rules and the guard
 import "./env.js";
 import { STORE_URL } from "./catalog.js";
 import { cardLockViolation } from "./one-time-card.js";
@@ -15,7 +13,6 @@ const check = (ok: boolean, label: string, detail = "") => {
 };
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-// ---------- 1. Policy rules ----------
 console.log(
   `Policy: per payment ${dollars(POLICY.perPaymentCents.x402)} (x402) / ${dollars(POLICY.perPaymentCents.card)} (card), ` +
     `per session ${dollars(POLICY.perSessionCents)}, ${POLICY.approvedMerchants.size} of 50 merchants approved`,
@@ -59,7 +56,6 @@ expectRules(
   ["over_session_cap"],
 );
 
-// ---------- 2. Search ----------
 console.log("\nSearch");
 const top = (query: string) => searchProducts(query)[0];
 check(top("7-day weather forecast")?.product_id === "nimbus-forecasts.7-day-forecast", "cheapest 7-day forecast ranks first", `${top("7-day weather forecast")?.merchant} ${top("7-day weather forecast")?.price}`);
@@ -67,14 +63,12 @@ check(top("6 ft USB-C cables")?.product_id === "cablecove.usb-c-cable-6-ft", "ch
 check(top("sticker pack from Brightline Goods")?.product_id === "brightline-goods.sticker-pack", "merchant name in the query");
 check(searchProducts("submarine").length === 0, "no match returns nothing");
 
-// ---------- 3. One-time card lock ----------
 console.log("\nOne-time card lock (card issued for $6.00 at Goldencomb Honey)");
 const lock = { merchantId: "goldencomb-honey", amountCents: 600 };
 check(cardLockViolation(lock, { merchantId: "goldencomb-honey", amountCents: 600 }) === undefined, "same merchant, same amount", "allowed");
 check(cardLockViolation(lock, { merchantId: "steepwell-tea", amountCents: 600 }) === "merchant_not_allowed", "another merchant", "declined");
 check(cardLockViolation(lock, { merchantId: "goldencomb-honey", amountCents: 1100 }) === "amount_not_allowed", "same merchant, another amount", "declined");
 
-// ---------- 4. The guard on pay_x402 and issue_card ----------
 console.log("\nGuard: calling the pay tools the way a model that ignores its instructions might");
 const ordersNow = async () => ((await (await fetch(`${STORE_URL}/api/orders`)).json()) as unknown[]).length;
 const ordersBefore = await ordersNow();
@@ -98,7 +92,6 @@ check(r.blocked === true && run.blockedAttempts.length === 4, "pay_x402 with a m
 
 check((await ordersNow()) === ordersBefore, "no merchant received an order from any refused call");
 
-// Two orders approved while $0.05 was free: $0.03 + $0.03 would be $0.06.
 const a = await call("check_policy", { product_id: "stratus-weather.hourly-forecast-48-hours", quantity: 1 });
 const b = await call("check_policy", { product_id: "atlas-geocode.driving-route", quantity: 1 });
 check(a.approved === true && b.approved === true, "two $0.03 orders each approved against a $0.05 budget");

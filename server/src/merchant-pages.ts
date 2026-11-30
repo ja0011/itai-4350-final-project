@@ -1,6 +1,4 @@
-// Serves the 50 mock merchants: an index, a storefront per merchant, the paid x402
-// endpoints, and a card checkout whose layout and field names differ per merchant.
-// Never log a request body here: checkout posts contain the card number and CVC.
+// the store pages and the checkout forms
 import { Router, type Response } from "express";
 import { PRODUCTS, findProduct, formatUsd, productsOf, type Product } from "./catalog.js";
 import { MERCHANTS, findMerchant, type Checkout, type Merchant } from "./merchants.js";
@@ -43,9 +41,6 @@ ${body}
 const notFound = (res: Response) =>
   res.status(404).send(page("Not found", `<h1>Not found</h1><p><a href="/stores">All stores</a></p>`));
 
-// ---------- Checkout form rendering ----------
-
-// Label texts, picked by Checkout.wording.
 const WORDING = {
   number: ["Card number", "Credit or debit card number", "Card no.", "Card #", "Long number on the front of your card"],
   name: ["Name on card", "Cardholder name", "Cardholder", "Name as it appears on card", "Full name"],
@@ -61,12 +56,12 @@ type Field = {
   name: string;
   label: string;
   type?: "text" | "email" | "tel";
-  /** Format hint such as "MM/YY". Shown as the placeholder unless the placeholder is the label. */
+
   hint?: string;
   maxlength?: number;
   autocomplete?: string;
   required?: boolean;
-  /** Renders a <select> instead of an <input>. */
+
   options?: { value: string; label: string }[];
 };
 
@@ -81,7 +76,6 @@ function renderField(c: Checkout, f: Field): Row {
 
   let control: string;
   if (f.options) {
-    // A select has no placeholder, so placeholder-only merchants fall back to aria-label.
     const aria = c.labels === "aria" || c.labels === "placeholder" ? ` aria-label="${label}"` : "";
     const idAttr = c.labels === "for" ? ` id="${id}"` : "";
     const options = [`<option value="">${c.labels === "placeholder" ? label : "--"}</option>`]
@@ -149,7 +143,7 @@ function cardFields(c: Checkout): Field[] {
   let expiry: Field[];
   if (c.expiry.kind === "single") {
     const { format } = c.expiry;
-    // Even wordings put the format in the label, odd ones only in the placeholder.
+
     expiry = [
       {
         name: c.expiry.name,
@@ -170,7 +164,6 @@ function cardFields(c: Checkout): Field[] {
       autocomplete: "cc-exp-year",
     };
     if (control === "select") {
-      // Odd wordings use "1".."12" with month names, even ones "01".."12".
       month.options = MONTH_NAMES.map((monthName, i) =>
         w % 2
           ? { value: String(i + 1), label: monthName }
@@ -193,7 +186,6 @@ function cardFields(c: Checkout): Field[] {
     c.decoy === "gift" ? [{ name: "giftcard", label: "Gift card number (optional)", required: false }] : [];
   const promo: Field[] = c.decoy === "promo" ? [{ name: "promo", label: "Promo code (optional)", required: false }] : [];
 
-  // Odd wordings ask for the card number before the name.
   const core = w % 2 ? [number, ...name, ...expiry, cvc] : [...name, number, ...expiry, cvc];
   return [...gift, ...core, ...promo];
 }
@@ -202,7 +194,6 @@ const orderSummary = (product: Product, quantity: number) =>
   `<p>Order: <strong>${escapeHtml(product.name)}</strong>${quantity > 1 ? `<br>Quantity: <strong>${quantity}</strong>` : ""}` +
   `<br>Total: <strong>${formatUsd(product.priceCents * quantity)}</strong></p>`;
 
-/** Units being bought: a whole number from 1 to 20, or 1 if missing or invalid. */
 function parseQuantity(raw: unknown) {
   const quantity = typeof raw === "string" && /^\d{1,2}$/.test(raw) ? Number(raw) : 1;
   return quantity >= 1 && quantity <= 20 ? quantity : 1;
@@ -210,7 +201,6 @@ function parseQuantity(raw: unknown) {
 
 const hidden = (name: string, value: string) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`;
 
-/** The payment page. `carried` holds contact values already collected on step 1. */
 function paymentPage(
   merchant: Merchant & { method: "card" },
   product: Product,
@@ -236,7 +226,6 @@ ${submitButton(c.submit)}
   );
 }
 
-/** Step 1 of a two-step checkout: contact details only. */
 function contactPage(merchant: Merchant & { method: "card" }, product: Product, quantity: number) {
   const c = merchant.checkout;
   const rows = contactFields(c).map((f) => renderField(c, f));
@@ -253,8 +242,6 @@ ${renderRows(c, rows, summary)}
   );
 }
 
-// ---------- Reading a submitted checkout ----------
-
 type ParsedCard = { number: string; name: string; expiry: string; cvc: string };
 
 const EXPIRY_FORMATS = {
@@ -263,7 +250,6 @@ const EXPIRY_FORMATS = {
   MMYY: /^(\d{2})(\d{2})$/,
 };
 
-/** Validates like a real checkout would. Returns the card with expiry as MM/YY, or a reason. */
 function parseCheckout(c: Checkout, body: Record<string, unknown>): ParsedCard | { invalid: string } {
   const field = (key: string) => (typeof body?.[key] === "string" ? (body[key] as string).trim() : "");
 
@@ -309,11 +295,8 @@ const resultPage = (merchant: Merchant, outcome: string, heading: string, detail
 <p><a href="/m/${merchant.id}">Back to ${escapeHtml(merchant.name)}</a></p>`,
   );
 
-// ---------- Routes ----------
-
 export const merchantRouter = Router();
 
-// The plain list of merchants. The site's Stores page is the friendlier view.
 merchantRouter.get("/merchants", (_req, res) => {
   const row = (m: Merchant) =>
     `<li><a href="/m/${m.id}">${escapeHtml(m.name)}</a> <span class="muted">${escapeHtml(m.tagline)}</span></li>`;
@@ -329,12 +312,10 @@ merchantRouter.get("/merchants", (_req, res) => {
   );
 });
 
-// What the merchants sold since the server started. No card data is ever stored in an order.
 merchantRouter.get("/api/orders", (_req, res) => {
   res.json(getOrders());
 });
 
-// Refunds every card order not refunded yet. Used by the evaluation after it scores a run.
 merchantRouter.post("/api/orders/refund-card-orders", async (_req, res) => {
   try {
     res.json({ refunded: await refundCardOrders(refundTransaction) });
@@ -381,13 +362,10 @@ merchantRouter.get("/m/:merchantId/products.json", (req, res) => {
   });
 });
 
-// x402-protected: store.ts puts the payment middleware in front of these paths, so this
-// handler only runs for a request that carries a valid payment.
 merchantRouter.get("/m/:merchantId/x402/:slug", (req, res) => {
   const product = findProduct(`${req.params.merchantId}.${req.params.slug}`);
   if (!product || product.method !== "x402") return void res.status(404).json({ error: "Unknown product" });
-  // The middleware settles the payment after this handler responds and turns the response
-  // into a 402 if settlement fails, so the order is only recorded once a 200 has gone out.
+
   res.on("finish", () => {
     if (res.statusCode === 200) recordOrder(product);
   });
@@ -417,7 +395,6 @@ function sendCheckout(res: Response, target: ReturnType<typeof cardCheckoutTarge
   );
 }
 
-// The three checkout URL shapes. A merchant only answers on its own shape. ?qty=N buys N units.
 merchantRouter.get("/m/:merchantId/checkout", (req, res) => {
   sendCheckout(res, cardCheckoutTarget(req.params.merchantId, req.query.item, "query"), req.query.qty);
 });
@@ -428,7 +405,6 @@ merchantRouter.get("/m/:merchantId/cart/:slug/payment", (req, res) => {
   sendCheckout(res, cardCheckoutTarget(req.params.merchantId, req.params.slug, "cart"), req.query.qty);
 });
 
-// Step 1 of a two-step checkout posts here and gets the payment page back.
 merchantRouter.post("/m/:merchantId/contact/:slug", (req, res) => {
   const merchant = findMerchant(req.params.merchantId);
   const product = findProduct(`${req.params.merchantId}.${req.params.slug}`);
@@ -461,7 +437,7 @@ merchantRouter.post("/m/:merchantId/:action", async (req, res) => {
   try {
     const quantity = parseQuantity(req.body?.qty);
     const input = { ...parsed, productId: product.id, quantity };
-    // The card is either the baseline's reusable card or one of the one-time cards.
+
     const result = (await chargeStandingCard(input, product)) ?? (await chargeAtCheckout(input));
     if (!result.approved) {
       res.status(402).send(

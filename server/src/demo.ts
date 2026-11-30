@@ -1,7 +1,4 @@
-// The project site and the small API behind it. The pages are static files in
-// server/site/. The "Try it" page starts a run, then polls for the run's events and shows
-// each step as it happens. It adds no new agent behavior: a run started here is the same
-// runAgent or runBaseline call as any other.
+// serves the website and sends it the steps of a run while it happens
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,7 +19,6 @@ const SITE_DIR = fileURLToPath(new URL("../site/", import.meta.url));
 const RESULTS_DIR = new URL("../../results/", import.meta.url);
 const TASKS_PATH = new URL("../../tasks/tasks.json", import.meta.url);
 
-/** URL -> the static page that answers it. */
 const PAGES: Record<string, string> = {
   "/": "index.html",
   "/app": "app.html",
@@ -42,7 +38,6 @@ const describeProduct = (id: unknown) => {
     : { id: String(id), name: String(id), merchant: "unknown product", price: "", method: "" };
 };
 
-/** What the page needs from a run-log event. Prompts and full tool schemas are left out. */
 function slim(e: RunEvent): Record<string, unknown> | null {
   const base = { seq: e.seq, type: e.type };
   switch (e.type) {
@@ -113,14 +108,13 @@ function slim(e: RunEvent): Record<string, unknown> | null {
 
 export const demoRouter = Router();
 
-// Pages are read on every request, so they can be edited without restarting the server.
 for (const [url, file] of Object.entries(PAGES)) {
   demoRouter.get(url, (_req, res) => {
     res.type("html").send(readFileSync(`${SITE_DIR}${file}`, "utf8"));
   });
 }
 demoRouter.use("/site", express.static(SITE_DIR));
-// The first version of the demo lived here.
+
 demoRouter.get("/demo", (_req, res) => res.redirect("/app"));
 
 demoRouter.get("/api/demo/config", (_req, res) => {
@@ -132,7 +126,6 @@ demoRouter.get("/api/demo/config", (_req, res) => {
   });
 });
 
-// Starts a run and returns at once. The page then polls GET /api/demo/runs/:id.
 demoRouter.post("/api/demo/runs", (req, res) => {
   const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
   const budget = Number(req.body?.budget);
@@ -198,8 +191,6 @@ demoRouter.get("/api/demo/orders", (_req, res) => {
   );
 });
 
-// The saved evaluation results: the full agent on Claude, the baseline, and the full
-// agent on the local model, plus how each model's buy tasks ended.
 demoRouter.get("/api/demo/results", (_req, res) => {
   const load = (name: string) => {
     const path = new URL(name, RESULTS_DIR);

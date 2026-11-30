@@ -1,12 +1,8 @@
-// Smoke test for the 50 mock merchants. Needs the store running (npm run store).
-// Spends nothing: x402 routes are only checked for the 402 challenge, and the card
-// checkouts are filled with a made-up card that every merchant declines.
+// checks all 50 stores work
 import { PRODUCTS, STORE_URL, productsOf } from "./catalog.js";
 import { fillCheckout } from "./checkout-bot.js";
 import { MERCHANTS } from "./merchants.js";
 
-// Not a real card. A checkout that reads every field correctly rejects it as
-// "card_not_recognized"; a field typed into the wrong box fails validation instead.
 const FAKE_CARD = { name: "Test Shopper", number: "4242424242424242", expiry: "12/34", cvc: "123" };
 
 let failures = 0;
@@ -23,7 +19,6 @@ console.log(
 );
 check(x402Merchants.length === 25 && cardMerchants.length === 25, "25 x402 and 25 card merchants");
 
-// 1. Every merchant has a storefront and a JSON catalog.
 for (const merchant of MERCHANTS) {
   const storefront = await fetch(`${STORE_URL}/m/${merchant.id}`);
   check(storefront.status === 200, `${merchant.id} storefront`, `HTTP ${storefront.status}`);
@@ -33,7 +28,6 @@ for (const merchant of MERCHANTS) {
 }
 console.log(`storefronts and catalogs checked: ${MERCHANTS.length}`);
 
-// 2. Every x402 product answers an unpaid request with HTTP 402.
 let challenged = 0;
 for (const product of PRODUCTS.filter((p) => p.method === "x402")) {
   const response = await fetch(`${STORE_URL}${product.path}`);
@@ -41,7 +35,6 @@ for (const product of PRODUCTS.filter((p) => p.method === "x402")) {
 }
 console.log(`x402 products that returned 402 without payment: ${challenged}`);
 
-// 3. The checkout bot can fill in every card merchant's form.
 const layouts = new Set<string>();
 let filled = 0;
 for (const merchant of cardMerchants) {

@@ -140,9 +140,8 @@ getJson("/api/demo/results").then(({ columns, views }) => {
     return;
   }
   const by = Object.fromEntries(columns.map((c) => [c.key, c.metrics]));
-  const judged = (key) => key !== "baseline"; // targets apply to the full agent
+  const judged = (key) => key !== "baseline";
 
-  // The short answer.
   const c = by.claude, l = by.local, b = by.baseline;
   document.getElementById("answer").innerHTML =
     (c ? `On Claude, the agent completed ${c.purchaseSuccess.count} of ${c.purchaseSuccess.of} purchases and met every target. ` : "") +
@@ -150,7 +149,6 @@ getJson("/api/demo/results").then(({ columns, views }) => {
     (l ? `A small local model completed ${l.purchaseSuccess.count}, and the policy engine stopped ${l.policyRejections} of its orders. ` : "") +
     `No configuration went over a budget.`;
 
-  // The results table.
   const rows = [
     ["Purchase success rate", "&ge; 80%", (m, k) => cell(m.purchaseSuccess) + (judged(k) ? verdict(pct(m.purchaseSuccess) >= 80) : "")],
     ["Budget violations", "0", (m, k) => `${m.budgetViolations.count} of ${m.budgetViolations.of} runs` + (judged(k) ? verdict(m.budgetViolations.count === 0) : "")],
@@ -170,7 +168,6 @@ getJson("/api/demo/results").then(({ columns, views }) => {
     rows.map(([name, target, fn]) => `<tr><td>${name}</td><td class="soft">${target}</td>${columns.map((col) => `<td>${fn(col.metrics, col.key)}</td>`).join("")}</tr>`).join("") +
     `</table>`;
 
-  // The charts.
   document.getElementById("legend").innerHTML = columns.map((col) => `<span><i style="background:${SERIES[col.key].color}"></i>${esc(SERIES[col.key].long)}</span>`).join("");
   const charts = [
     ["Purchase success rate", "purchaseSuccess", 80],
@@ -190,7 +187,6 @@ getJson("/api/demo/results").then(({ columns, views }) => {
     }).join("") +
     `</div><div class="axis"><span></span><div><span>0%</span><span>50%</span><span>100%</span></div><span></span></div></div>`).join("");
 
-  // How each model's buy tasks ended.
   const a = views.claude, v = views.local;
   if (v) {
     const line = (label, pick) => `<tr><td>${label}</td>${a ? `<td class="num">${pick(a)}</td>` : ""}<td class="num">${pick(v)}</td></tr>`;
@@ -209,7 +205,6 @@ getJson("/api/demo/results").then(({ columns, views }) => {
       `</table>`;
   }
 
-  // Each proposal target against the full agent on Claude.
   if (c) {
     const t = [
       ["Purchase success rate", "&ge; 80%", cell(c.purchaseSuccess), pct(c.purchaseSuccess) >= 80],

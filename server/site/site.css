@@ -1,4 +1,3 @@
-/* Shared styles for the project site. Paper and ink, one accent colour. */
 :root {
   color-scheme: light;
   --paper: #f5f2eb;
@@ -15,7 +14,6 @@
   --stop-bg: #f8e4e1;
   --go: #0f6b3a;
   --go-bg: #e2f1e6;
-  /* Chart series, validated for colour-blind separation on the sheet background. */
   --series-claude: #2a78d6;
   --series-baseline: #eb6834;
   --series-local: #1baf7a;
@@ -40,7 +38,6 @@ code { background: rgba(18, 18, 18, 0.07); padding: 2px 6px; border-radius: 5px;
 .soft { color: var(--ink-soft); }
 .small { font-size: 15px; line-height: 1.45; }
 
-/* ---------- Nav ---------- */
 .nav { position: sticky; top: 0; z-index: 20; background: rgba(245, 242, 235, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
 .nav .wrap { display: flex; align-items: center; gap: 16px; min-height: 68px; }
 .brand { font-family: var(--display); font-weight: 800; font-size: 22px; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; white-space: nowrap; }
@@ -54,7 +51,6 @@ code { background: rgba(18, 18, 18, 0.07); padding: 2px 6px; border-radius: 5px;
 .landing .nav-links a:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 @media (max-width: 640px) { .nav .wrap { flex-wrap: wrap; padding-top: 10px; padding-bottom: 6px; gap: 4px; } .nav-links { margin-left: -8px; width: calc(100% + 16px); gap: 0; } .nav-links a { padding: 8px; font-size: 16px; } }
 
-/* ---------- Buttons ---------- */
 .btn { display: inline-block; font: inherit; font-weight: 600; padding: 14px 24px; border-radius: 999px; border: 1.5px solid transparent; text-decoration: none; cursor: pointer; }
 .btn.primary { background: var(--seal); color: #fff; }
 .btn.primary:hover { background: var(--seal-deep); }
@@ -62,7 +58,6 @@ code { background: rgba(18, 18, 18, 0.07); padding: 2px 6px; border-radius: 5px;
 .btn.ghost:hover { background: rgba(127, 127, 127, 0.15); }
 .btn:disabled { opacity: 0.55; cursor: wait; }
 
-/* ---------- Landing ---------- */
 .hero { background: var(--vault); color: #f5f2eb; min-height: 100dvh; display: flex; align-items: center; padding: 120px 0 72px; }
 .hero .wrap { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 48px; align-items: center; width: 100%; }
 .hero h1 { font-size: clamp(3.1rem, 8.4vw, 8rem); line-height: 0.92; text-transform: uppercase; }
@@ -103,7 +98,6 @@ code { background: rgba(18, 18, 18, 0.07); padding: 2px 6px; border-radius: 5px;
 .footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
 .footer a { color: #d7d9dd; }
 
-/* ---------- Inner pages ---------- */
 .page { padding: 48px 0 96px; }
 .page-head h1 { font-size: clamp(2.4rem, 5.4vw, 4.4rem); }
 .page-head p { font-size: clamp(18px, 1.5vw, 21px); color: var(--ink-soft); max-width: 62ch; margin: 18px 0 0; }
@@ -123,7 +117,6 @@ td.num, th.num { text-align: right; white-space: nowrap; font-family: var(--mono
 .scroll-x { overflow-x: auto; }
 .met { color: var(--go); font-weight: 700; } .miss { color: var(--stop); font-weight: 700; }
 
-/* ---------- Try it ---------- */
 .examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 20px; }
 .example { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; font: inherit; color: var(--ink); background: var(--sheet); border: 1.5px solid var(--rule); border-radius: 14px; padding: 16px; cursor: pointer; }
 .example:hover { border-color: var(--seal); }
@@ -161,7 +154,6 @@ textarea { min-height: 92px; resize: vertical; }
 .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--seal); animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: 0.25; } }
 
-/* ---------- Documents (proposal, final report) ---------- */
 .doc h2 { font-size: clamp(1.7rem, 3vw, 2.3rem); margin: 56px 0 16px; }
 .doc h3 { font-family: var(--sans); font-weight: 700; letter-spacing: 0; font-size: 20px; line-height: 1.3; margin: 28px 0 8px; }
 .doc ol, .doc ul { padding-left: 1.3em; margin: 0 0 1em; }
@@ -176,7 +168,6 @@ textarea { min-height: 92px; resize: vertical; }
 .branch { border-left: 3px solid var(--rule); margin: 8px 0 8px 12px; padding-left: 16px; }
 .branch .when { font-family: var(--mono); font-size: 15px; color: var(--ink-soft); margin-top: 10px; }
 
-/* ---------- Charts ---------- */
 .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 15px; margin: 8px 0 20px; }
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 20px; }
@@ -192,7 +183,6 @@ textarea { min-height: 92px; resize: vertical; }
 .goal { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--ink); pointer-events: none; }
 .axis { display: grid; grid-template-columns: 84px 1fr 150px; gap: 12px; font-family: var(--mono); font-size: 15px; color: var(--ink-soft); margin-top: 6px; }
 .axis div { display: flex; justify-content: space-between; }
-/* Narrow screens: name and value on one line, the bar full width under them. */
 @media (max-width: 560px) {
   .bar-row { grid-template-columns: 1fr auto; row-gap: 4px; }
   .bar-row .track { grid-column: 1 / -1; grid-row: 2; }
@@ -200,7 +190,6 @@ textarea { min-height: 92px; resize: vertical; }
   .axis > span { display: none; }
 }
 
-/* ---------- Stores ---------- */
 .stores { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 20px; }
 .store { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 18px; }
 .store h3 { font-size: 22px; }
