@@ -33,11 +33,4 @@ function ratioText(r) {
       NAV.map(([href, label]) => `<a href="${href}"${here === href ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("") +
       "</nav></div></header>";
   }
-  const footer = document.getElementById("footer");
-  if (footer) {
-    footer.outerHTML =
-      '<footer class="footer on-dark"><div class="wrap">' +
-      "<span>ITAI-4350 final project. Testnet USDC and Stripe test mode only. No real money moves.</span>" +
-      "</div></footer>";
-  }
 })();

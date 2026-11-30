@@ -94,9 +94,6 @@ code { background: rgba(18, 18, 18, 0.07); padding: 2px 6px; border-radius: 5px;
 .pay { border: 1.5px solid #3a3f49; border-radius: 18px; padding: 28px; }
 .pay h3 { font-size: 30px; margin-bottom: 12px; }
 .pay .mono { color: var(--fog); display: block; margin-top: 16px; font-size: 15px; }
-.footer { background: var(--vault); color: var(--fog); padding: 36px 0; font-size: 15px; }
-.footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
-.footer a { color: #d7d9dd; }
 
 .page { padding: 48px 0 96px; }
 .page-head h1 { font-size: clamp(2.4rem, 5.4vw, 4.4rem); }
