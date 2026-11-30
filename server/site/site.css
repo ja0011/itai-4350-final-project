@@ -26,6 +26,7 @@ html { background: var(--paper); color: var(--ink); -webkit-font-smoothing: anti
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; transition: none !important; } }
 body { margin: 0; font-family: var(--sans); font-size: 18px; line-height: 1.5; min-height: 100dvh; }
 a { color: var(--seal-deep); }
+img { max-width: 100%; height: auto; border-radius: 14px; display: block; }
 :focus-visible { outline: 3px solid var(--seal); outline-offset: 3px; border-radius: 6px; }
 .on-dark :focus-visible { outline-color: #fff; }
 ::selection { background: var(--seal); color: #fff; }

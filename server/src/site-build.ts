@@ -51,7 +51,7 @@ for (const file of readdirSync(SITE)) {
       .replaceAll('href="/"', 'href="index.html"');
     writeFileSync(`${OUT}${file}`, html);
   } else {
-    cpSync(`${SITE}${file}`, `${OUT}site/${file}`);
+    cpSync(`${SITE}${file}`, `${OUT}site/${file}`, { recursive: true });
   }
 }
 const script = readFileSync(`${SITE}site.js`, "utf8");
